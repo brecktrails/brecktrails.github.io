@@ -232,32 +232,90 @@ async function getWeather() {
   return data;
 }
 
+// ---------- USDA lookups ----------
+// The USDA's servers are slower and less steady than the forecast's: an answer can take several seconds
+// when they are busy, and now and then one fails or never comes. A phone on the mountain drops
+// connections too. So every USDA lookup gives up on a stalled connection, tries three times with a pause
+// between, and falls back on the last good answer, which is kept in the browser and shown with its time.
+async function usdaJson(url) {
+  let failure;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (attempt) await new Promise(r => setTimeout(r, attempt * 1500));
+    const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 10e3); // covers the download too
+    try {
+      const res = await fetch(url, { signal: stop.signal });
+      if (!res.ok) throw new Error('usda ' + res.status);
+      return await res.json(); // a file caught halfway through being rebuilt doesn't parse, and is tried again
+    } catch (err) { failure = err; } finally { clearTimeout(timer); }
+  }
+  throw failure;
+}
+const usdaFeeds = {}; // name -> { at, promise }: one lookup at a time per feed, its answer reused for 15 minutes
+// How long a saved copy is worth showing: a day for the station's readings, a week for the season graph, which moves slowly
+const USDA_KEEP = { station: 864e5, season: 7 * 864e5 };
+// The copy saved in this browser, as { data, at, saved: true }, unless there is none or it is too old
+function usdaSaved(name) {
+  try {
+    const saved = JSON.parse(localStorage.getItem(`usda:${R.id}:${name}`));
+    return saved && Date.now() - saved.at < USDA_KEEP[name] ? { ...saved, saved: true } : null;
+  } catch { return null; /* private browsing */ }
+}
+// Answers { data, at }, or the saved copy when the USDA can't be reached
+function usdaFeed(name, load) {
+  const feed = usdaFeeds[name];
+  if (feed && Date.now() - feed.at < 15 * 60e3) return feed.promise;
+  const promise = load().then(data => {
+    const fresh = { data, at: Date.now() };
+    try { localStorage.setItem(`usda:${R.id}:${name}`, JSON.stringify(fresh)); } catch { /* full or private browsing */ }
+    return fresh;
+  }, err => {
+    if (usdaFeeds[name]?.promise === promise) delete usdaFeeds[name]; // so the next ask tries again
+    const saved = usdaSaved(name);
+    if (saved) return saved;
+    throw err;
+  });
+  usdaFeeds[name] = { at: Date.now(), promise };
+  return promise;
+}
+const last = list => list[list.length - 1];
+// Start the USDA lookups without waiting for anything to need them
+function warmUsda() {
+  if (!STATION) return;
+  getStation().catch(() => {});
+  if (STATION.season) getSeason().catch(() => {});
+}
+// Run fn once, the next time the phone is back online or the page is looked at again (one wait per name)
+const waitingBack = {};
+function whenBack(name, fn) {
+  waitingBack[name]?.();
+  const run = () => { if (document.visibilityState === 'visible' && navigator.onLine !== false) { off(); fn(); } };
+  const off = waitingBack[name] = () => { window.removeEventListener('online', run); document.removeEventListener('visibilitychange', run); };
+  window.addEventListener('online', run);
+  document.addEventListener('visibilitychange', run);
+}
+
 // ---------- Snow station ----------
 // Snow measured on the ground at a nearby SNOTEL station (USDA NRCS; free, no account), to go with
 // the modeled forecast. Two lookups: start-of-day values for the past week, which are the figures
 // NRCS's own reports show and come with the 1991-2020 median for the date, and hourly readings for
 // the latest depth and temperature. The station answers in inches and °F, on its own fixed clock.
 const STATION = R.weather.station; // only resorts that have one nearby
-let stationCache = null; // { at, promise }
-function getStation() {
-  if (stationCache && Date.now() - stationCache.at < 15 * 60e3) return stationCache.promise;
+const getStation = () => usdaFeed('station', () => {
   const now = Date.now(), DAY = 864e5;
   const clock = ms => new Date(ms + STATION.utcOffset * 3600e3).toISOString().replace('T', ' '); // the station's wall clock
   const toMs = text => Date.parse(text.replace(' ', 'T') + ':00Z') - STATION.utcOffset * 3600e3;
-  const get = url => fetch(url).then(r => (r.ok ? r.json() : Promise.reject(new Error('station ' + r.status))));
-  const ask = params => Promise.resolve('https://wcc.sc.egov.usda.gov/awdbRestApi/services/v1/data?' + new URLSearchParams({ stationTriplets: STATION.id, returnFlags: 'false', ...params }))
-    .then(url => get(url).catch(() => get(url))) // NRCS's server now and then answers with an error; a second try gets through
+  const ask = params => usdaJson('https://wcc.sc.egov.usda.gov/awdbRestApi/services/v1/data?' + new URLSearchParams({ stationTriplets: STATION.id, returnFlags: 'false', ...params }))
     // { SNWD: [{ date, value, median? }, …], … } with the gaps (hours the sensor missed) dropped
     .then(d => Object.fromEntries(d[0].data.map(e => [e.stationElement.elementCode, e.values.filter(v => v.value != null)])));
-  const promise = Promise.all([
+  return Promise.all([
     ask({ elements: 'SNWD,WTEQ', duration: 'DAILY', periodRef: 'START', centralTendencyType: 'MEDIAN', beginDate: clock(now - 6 * DAY).slice(0, 10), endDate: clock(now).slice(0, 10) }),
     ask({ elements: 'SNWD,TOBS', duration: 'HOURLY', beginDate: clock(now - 1.25 * DAY).slice(0, 13) + ':00', endDate: clock(now).slice(0, 16) }).catch(() => ({})),
   ]).then(([daily, hourly]) => {
-    const days = daily.SNWD || [], water = (daily.WTEQ || []).at(-1), depths = hourly.SNWD || [], temp = (hourly.TOBS || []).at(-1);
-    const latest = depths.at(-1) || days.at(-1);
+    const days = daily.SNWD || [], water = last(daily.WTEQ || []), depths = hourly.SNWD || [], temp = last(hourly.TOBS || []);
+    const latest = last(depths) || last(days);
     if (!latest) throw new Error('station has no snow depth');
     // The reading a day before the latest one (or the newest one older than that, if that hour is missing)
-    const before = depths.filter(v => toMs(v.date) <= toMs(latest.date) - DAY).at(-1);
+    const before = last(depths.filter(v => toMs(v.date) <= toMs(latest.date) - DAY));
     return {
       depth: latest.value, // inches
       change: before ? latest.value - before.value : null, // inches over 24 hours
@@ -268,17 +326,14 @@ function getStation() {
       days: days.map(v => ({ date: v.date, depth: v.value })), // depth at the start of each day
     };
   });
-  stationCache = { at: now, promise };
-  promise.catch(() => { if (stationCache?.promise === promise) stationCache = null; }); // don't remember a failure
-  return promise;
-}
+});
 function stationHtml(s) {
   const m = metric();
   const snow = inches => (m ? Math.round(inches * 2.54) + ' cm' : Math.round(inches) + '"');
   const change = s.change == null ? '' : !s.change ? 'No change in 24 hours' : `${s.change > 0 ? 'Up' : 'Down'} ${snow(Math.abs(s.change))} in 24 hours`;
   const when = s.at && new Date(s.at).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit', timeZone: R.weather.timezone, timeZoneName: 'short' });
   const stat = (label, value, note) => `<div><span class="sn-label">${label}</span><span class="sn-val">${value}</span><span class="sub">${note}</span></div>`;
-  const today = s.days.at(-1)?.date, max = Math.max(1, ...s.days.map(d => d.depth));
+  const today = last(s.days)?.date, max = Math.max(1, ...s.days.map(d => d.depth));
   const dayName = (d, opts) => new Date(d + 'T12:00').toLocaleDateString(undefined, opts);
   const bars = s.days.map(d => `<li title="${esc(`${dayName(d.date, { weekday: 'long', month: 'short', day: 'numeric' })}: ${snow(d.depth)} at the start of the day`)}">
       <span class="sn-num">${snow(d.depth).replace(' cm', '')}</span><i style="height:${Math.round(2 + 46 * d.depth / max)}px"></i>
@@ -303,25 +358,19 @@ function stationHtml(s) {
 // (1991-2020 median), the range of past winters, and USDA's projections of where it could go from today.
 // One row per day of the water year (Oct 1 to Sep 30), in inches.
 const PROJ = [['Min', 'lean edge'], ['10%', 'lean'], ['30%', 'lean'], ['50%', 'mid'], ['70%', 'big'], ['90%', 'big'], ['Max', 'big edge']]; // USDA's projection lines, low to high
-let seasonCache = null; // { at, promise }
-function getSeason() {
-  if (seasonCache && Date.now() - seasonCache.at < 15 * 60e3) return seasonCache.promise;
-  const promise = fetch(STATION.season + '.json').then(r => (r.ok ? r.json() : Promise.reject(new Error('season ' + r.status)))).then(all => {
-    const year = Math.max(...Object.keys(all[0]).filter(k => /^\d{4}$/.test(k))); // the water year under way
-    const july = all.findIndex(r => r.date === '07-01'); // the snow is gone by July, so the graph stops there
-    const rows = all.slice(0, july < 0 ? all.length : july).filter(r => year % 4 === 0 || r.date !== '02-29').map(r => ({
-      date: r.date, now: r[year], normal: r["Median ('91-'20)"], min: r.Min, lo: r['10%'], hi: r['90%'], max: r.Max,
-      proj: PROJ.map(([k]) => r[k + ' Proj (POR)']),
-    }));
-    const today = rows.findLastIndex(r => r.now != null);
-    if (today < 0) throw new Error('season has no readings');
-    const peak = all.find(r => r['Median Peak SWE'] != null); // when a normal winter's snowpack tops out, and at what
-    return { rows, today, peak: peak ? { date: peak.date, value: peak['Median Peak SWE'] } : null };
-  });
-  seasonCache = { at: Date.now(), promise };
-  promise.catch(() => { if (seasonCache?.promise === promise) seasonCache = null; });
-  return promise;
-}
+const getSeason = () => usdaFeed('season', () => usdaJson(STATION.season + '.json').then(all => {
+  const year = Math.max(...Object.keys(all[0]).filter(k => /^\d{4}$/.test(k))); // the water year under way
+  const july = all.findIndex(r => r.date === '07-01'); // the snow is gone by July, so the graph stops there
+  const rows = all.slice(0, july < 0 ? all.length : july).filter(r => year % 4 === 0 || r.date !== '02-29').map(r => ({
+    date: r.date, now: r[year], normal: r["Median ('91-'20)"], min: r.Min, lo: r['10%'], hi: r['90%'], max: r.Max,
+    proj: PROJ.map(([k]) => r[k + ' Proj (POR)']),
+  }));
+  let today = rows.length - 1;
+  while (today >= 0 && rows[today].now == null) today--; // the latest day with a reading
+  if (today < 0) throw new Error('season has no readings');
+  const peak = all.find(r => r['Median Peak SWE'] != null); // when a normal winter's snowpack tops out, and at what
+  return { rows, today, peak: peak ? { date: peak.date, value: peak['Median Peak SWE'] } : null };
+}));
 const SW = { w: 320, h: 214, l: 26, r: 314, t: 8, b: 192 }; // graph size and plot area
 const monthDay = d => new Date(2004, d.slice(0, 2) - 1, +d.slice(3)).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }); // '04-26' -> Apr 26
 // What the graph and its hover readout share: units, and where a day and an amount of water land on it
@@ -914,19 +963,47 @@ function wireSeason(root, s) {
       // The snow station loads on its own, so a slow or failed lookup never holds up the forecast
       // and so does USDA's season graph, under the forecast
       const station = STATION ? '<div id="wx-station"></div>' : '', season = STATION?.season ? '<div id="wx-season"></div>' : '';
-      const fillPart = (id, title, loading, get, show, link) => {
+      const savedAt = at => new Date(at).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' });
+      const fillPart = (id, name, title, loading, get, show, link) => {
         if (!$(id)) return;
         $(id).innerHTML = `<h3>${title}</h3><p class="intro ${id}-loading">${loading}</p>`;
         const here = () => showing() && $(id);
-        get().then(d => { if (here()) show($(id), d); }, () => {
-          if (here()) $(id).innerHTML = `<h3>${title}</h3><p class="empty">Couldn’t reach the USDA for this. <a href="${link}" target="_blank" rel="noopener">Open it on their site</a></p>`;
+        const again = () => { if (here()) fillPart(id, name, title, loading, get, show, link); };
+        // If the USDA is taking its time, show the copy saved in this browser while still waiting
+        const slow = setTimeout(() => {
+          const saved = usdaSaved(name);
+          if (!saved || !here() || !$(id).querySelector('.intro')) return;
+          show($(id), saved.data);
+          $(id).querySelector('h3').insertAdjacentHTML('afterend', `<p class="empty wx-missed">Still waiting on the USDA. Meanwhile, this is the copy saved ${savedAt(saved.at)}.</p>`);
+        }, 4000);
+        // When the USDA didn't answer: say so (above the saved copy, if there is one), offer another try,
+        // and try by itself once the phone is back online or the page is looked at again
+        const missed = text => {
+          const note = document.createElement('p');
+          note.className = 'empty wx-missed';
+          note.innerHTML = `${text} <button type="button">Try again</button> or <a href="${link}" target="_blank" rel="noopener">open it on their site</a>.`;
+          note.querySelector('button').addEventListener('click', again);
+          $(id).querySelector('h3').after(note);
+          whenBack(id, again);
+        };
+        get().then(answer => {
+          clearTimeout(slow);
+          if (!here()) return;
+          show($(id), answer.data);
+          if (answer.saved) missed(`The USDA isn’t answering right now, so this is the copy saved ${savedAt(answer.at)}.`);
+        }, () => {
+          clearTimeout(slow);
+          if (!here()) return;
+          $(id).innerHTML = `<h3>${title}</h3>`;
+          missed('Couldn’t reach the USDA for this.');
         });
       };
       const fillStation = () => {
-        fillPart('wx-station', 'Snow on the ground', `Loading the ${esc(STATION?.name)} snow station…`, getStation, (el, s) => { el.innerHTML = stationHtml(s); }, STATION?.page);
-        fillPart('wx-season', 'Snowpack this winter', 'Loading the USDA’s season graph…', getSeason, (el, s) => { el.innerHTML = seasonHtml(s); wireSeason(el, s); }, esc(STATION?.graph));
+        fillPart('wx-station', 'station', 'Snow on the ground', `Loading the ${esc(STATION?.name)} snow station…`, getStation, (el, s) => { el.innerHTML = stationHtml(s); }, STATION?.page);
+        fillPart('wx-season', 'season', 'Snowpack this winter', 'Loading the USDA’s season graph…', getSeason, (el, s) => { el.innerHTML = seasonHtml(s); wireSeason(el, s); }, esc(STATION?.graph));
       };
       body.innerHTML = `<h2>Mountain weather</h2><p class="intro">Loading the latest forecast…</p>`;
+      warmUsda(); // ask the USDA now, without waiting for the forecast
       getWeather().then(([base, top]) => {
         if (stack[stack.length - 1]?.type !== 'weather') return; // panel moved on while loading
         const m = wxCache.units === 'metric', windUnit = m ? 'km/h' : 'mph', snowUnit = m ? ' cm' : '"';
@@ -1513,6 +1590,8 @@ function wireSeason(root, s) {
     }).catch(() => {});
   }
   showWxChip();
+  // The USDA can take a few seconds, so ask early: the readings are usually in by the time Weather is opened
+  setTimeout(warmUsda, 1500);
 
   route();
   window.APP = { get map() { return map; }, RUNS, LIFTS, openRun, openLift, showView, levelsOn }; // handy for debugging in the console

@@ -407,6 +407,9 @@ select {
 .sn-day { font-size: 11px; color: var(--muted); padding-top: 3px; border-top: 1px solid var(--border); align-self: stretch; text-align: center; }
 /* Snowpack this winter: the USDA's season graph, redrawn */
 .wx-season-loading { min-height: 300px; }
+/* The note shown when the USDA didn't answer, with its "Try again" */
+.wx-missed { margin: 8px 0 12px; line-height: 1.45; }
+.wx-missed button { border: 0; background: none; padding: 0; color: var(--accent); font-weight: 650; text-decoration: underline; cursor: pointer; }
 .swe-chart { width: 100%; height: auto; display: block; touch-action: pan-y; cursor: crosshair; }
 .swe-chart polyline { fill: none; stroke-linejoin: round; stroke-linecap: round; }
 .swe-chart .swe-past polygon { fill: var(--muted); opacity: .14; } /* the two ranges overlap, so the middle one comes out darker */

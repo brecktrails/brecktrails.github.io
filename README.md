@@ -77,6 +77,8 @@ The Weather panel's "Snow on the ground" section at Breckenridge is read live fr
 
 Below the forecast, "Snowpack this winter" is the USDA's own [snow water equivalent projection graph](https://www.wcc.nrcs.usda.gov/ftpref/support/states/CO/products/#state=co&element=wteq&stationBasin=415:CO:SNTL) for the station, redrawn to fit a phone. It reads the data file behind that graph, which the USDA rebuilds every day, each time the panel opens: this winter's snowpack day by day, the normal, the range of past winters, and the USDA's projections for the rest of the season (where the snowpack would go from today if the winter went on like each past one). Nothing is saved in this project.
 
+The USDA's servers are slower and less steady than the forecast's, and phones on the mountain drop connections, so both USDA lookups are built to hold up: they start as soon as the page loads rather than when Weather is opened, give up on a connection that stalls for 10 seconds, and try three times. The last good answer is kept in the visitor's browser; if the USDA still hasn't answered after a few seconds, or can't be reached at all, that copy is shown with the time it was saved (readings for up to a day, the graph for up to a week), along with a "Try again" link. The app also tries again by itself when the phone comes back online or the page is looked at again.
+
 The station is set under `weather.station` in `public/resorts/breck.js`. A resort without one has no such section (Zermatt: SNOTEL only covers the western United States).
 
 ## Rebuilding the map and data
