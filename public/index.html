@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Trail Explorer</title>
-  <meta name="description" content="Interactive ski trail maps: tap any run for its stats, get run ideas for your level, and watch videos before you go. Breckenridge and Zermatt / Cervinia.">
+  <meta name="description" content="Interactive ski trail maps: tap any run for its stats, get run ideas for your level, and watch videos before you go. Breckenridge, Zermatt / Cervinia and Pila.">
   <script>
     // Links shared before there was more than one resort (#map, #run/<name>) were all Breckenridge
     if (/^#(map$|run\/)/.test(location.hash)) location.replace('breck/' + location.hash);
@@ -27,7 +27,7 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <!-- Home page: pick a resort. Each resort is its own page (breck/, zermatt/) running the same app. -->
+  <!-- Home page: pick a resort. Each resort is its own page (breck/, zermatt/, pila/) running the same app. -->
   <section class="landing home">
     <div class="landing-bg" aria-hidden="true"></div>
     <div class="landing-inner">
@@ -46,6 +46,12 @@
           <span class="where">Switzerland · Italy</span>
           <strong>Zermatt / Cervinia</strong>
           <span class="what">5 sectors · 145+ pistes around the Matterhorn</span>
+          <span class="go">Open trail map
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" d="M5 12h14M13 6l6 6-6 6"/></svg></span></a></li>
+        <li><a class="resort" href="pila/" style="--photo:url('maps/pila-card.jpg')">
+          <span class="where">Aosta Valley, Italy</span>
+          <strong>Pila</strong>
+          <span class="what">6 sectors · 40 pistes above Aosta</span>
           <span class="go">Open trail map
             <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" d="M5 12h14M13 6l6 6-6 6"/></svg></span></a></li>
       </ul>

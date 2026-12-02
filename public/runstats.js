@@ -98,13 +98,14 @@
   }
   // The run's main line: pieces joined end to start, whichever route is longest. Spurs and parallel
   // variants that share the name are left out, so they don't inflate the length.
-  function mainLine(lines) {
+  // gap: how far apart, in meters, the end of one piece and the start of the next may be and still join.
+  function mainLine(lines, gap = 40) {
     let best = { len: -1, path: [] };
     const walk = (path, len) => {
       if (len > best.len) best = { len, path: [...path] };
       const end = path[path.length - 1].b;
       for (const s of lines) {
-        if (path.includes(s) || haversine(end, s.a) > 40) continue;
+        if (path.includes(s) || haversine(end, s.a) > gap) continue;
         path.push(s); walk(path, len + s.len); path.pop();
       }
     };
@@ -112,14 +113,14 @@
     return best.path;
   }
 
-  function summarize(features) {
+  function summarize(features, gap) {
     // Bowls and glades are drawn as areas; they have elevations but no length or profile
     const lines = features.filter(f => f.geometry.type === 'LineString').map(f => {
       const pts = linePoints(f), c = f.geometry.coordinates;
       return { f, pts, len: pts.length ? pts[pts.length - 1][0] : 0, a: c[0], b: c[c.length - 1] };
     }).filter(l => l.pts.length > 1);
     const isArea = !lines.length;
-    const main = mainLine(lines);
+    const main = mainLine(lines, gap);
 
     // Elevation profile down the main line. Stats are added up piece by piece, so a small mismatch in
     // elevation where two pieces meet doesn't count as a steep pitch.
@@ -176,11 +177,11 @@
   // By the OpenSkiMap IDs saved at build time, for resorts whose runs can't be found by name.
   // null if any piece has gone (its ID changed), since stats from only some of the pieces would be wrong;
   // rebuilding the resort's data file picks up the new IDs.
-  async function fetchIds(ids) {
+  async function fetchIds(ids, gap) {
     const res = await Promise.all(ids.map(id => fetch(`${API}/features/${encodeURIComponent(id)}.geojson`)));
     if (!res.length || res.some(r => !r.ok)) return null;
     const features = (await Promise.all(res.map(r => r.json()))).filter(isDownhill);
-    return features.length === ids.length ? { osmName: features[0].properties.name, ...summarize(features) } : null;
+    return features.length === ids.length ? { osmName: features[0].properties.name, ...summarize(features, gap) } : null;
   }
 
   // ---------- Saved copy (the build tools) ----------

@@ -1,14 +1,15 @@
 // Builds public/data/<resort>-lifts.json: every lift on the trail map, where its line is drawn on the map
 // (so it can be tapped), its details, and the runs you can reach from the top.
 //
-// Run from the project folder:  node tools/build_lifts.mjs breck|zermatt [--fetch]
+// Run from the project folder:  node tools/build_lifts.mjs breck|zermatt|pila [--fetch]
 // One-time setup, inputs and PDFs are the same as for tools/build_zermatt.mjs (see the README).
 //
 // Where each part comes from:
 //   - The line on the map: lift lines are drawn in the trail map PDF as plain strokes of one color and
 //     width, so they can be picked out and their positions read. At Breckenridge each line has the lift's
 //     name printed along it, which says whose line it is. Zermatt prints no lift names, so its table gives
-//     a point on each lift's line instead.
+//     a point on each lift's line instead. So does Pila's, where most lift lines are drawn as long thin
+//     filled shapes rather than strokes, and each lift has a letter in a hexagon that can be tapped too.
 //   - Type, seats, capacity, ride time, length, elevations: OpenSkiMap's lift records (lifts.geojson),
 //     saved in tools/out/<resort>_lifts.json; --fetch downloads a fresh copy. Breckenridge's seats and
 //     vertical rise come from the "Lift stats" table printed on its map.
@@ -18,7 +19,8 @@
 //   - Commentary and which photo to show: written by hand in tools/lifts/<resort>.mjs.
 //   - Photos: Wikimedia Commons (the file's link, author and license are looked up and saved with it), and
 //     a few Creative Commons photos on Flickr, whose details are in the tables.
-//   - Runs from the top: worked out from OpenSkiMap's run lines (see "Runs from the top" below).
+//   - Runs from the top: worked out from OpenSkiMap's run lines (see "Runs from the top" below). A lift's
+//     `notFrom` takes out runs that only end at its top station.
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import readline from 'node:readline';
 import { Readable } from 'node:stream';
@@ -26,9 +28,9 @@ import { getDocument, OPS } from 'pdfjs-dist/legacy/build/pdf.mjs';
 
 const root = new URL('../', import.meta.url);
 const id = process.argv[2];
-if (!['breck', 'zermatt'].includes(id)) throw new Error('usage: node tools/build_lifts.mjs breck|zermatt [--fetch]');
+if (!['breck', 'zermatt', 'pila'].includes(id)) throw new Error('usage: node tools/build_lifts.mjs breck|zermatt|pila [--fetch]');
 const T = (await import(`./lifts/${id}.mjs`)).default;
-const REF = (await import('./lifts/reference.mjs')).default[id];
+const REF = (await import('./lifts/reference.mjs')).default[id] || {};
 const out = p => new URL('tools/out/' + p, root);
 mkdirSync(out(''), { recursive: true });
 const readJson = (url, fallback) => (existsSync(url) ? JSON.parse(readFileSync(url, 'utf8')) : fallback);
@@ -48,8 +50,8 @@ const text = (await page.getTextContent()).items.filter(i => i.str.trim()).map(i
 
 function strokedPaths(ol) {
   const mul = (m, n) => [m[0] * n[0] + m[2] * n[1], m[1] * n[0] + m[3] * n[1], m[0] * n[2] + m[2] * n[3], m[1] * n[2] + m[3] * n[3], m[0] * n[4] + m[2] * n[5] + m[4], m[1] * n[4] + m[3] * n[5] + m[5]];
-  let ctm = [1, 0, 0, 1, 0, 0], st = { color: null, w: 1, dash: false }, path = [], sub = null;
-  const stack = [], found = [];
+  let ctm = [1, 0, 0, 1, 0, 0], st = { color: null, fill: null, w: 1, dash: false }, path = [], sub = null;
+  const stack = [], found = [], filled = [];
   const P = (x, y) => [ctm[0] * x + ctm[2] * y + ctm[4], pageH - (ctm[1] * x + ctm[3] * y + ctm[5])];
   const add = (...pts) => { if (!sub) { sub = []; path.push(sub); } sub.push(...pts); };
   ol.fnArray.forEach((f, k) => {
@@ -58,6 +60,7 @@ function strokedPaths(ol) {
     else if (f === OPS.restore || f === OPS.paintFormXObjectEnd) { const s = stack.pop(); if (s) [ctm, st] = s; }
     else if (f === OPS.transform) ctm = mul(ctm, a);
     else if (f === OPS.setStrokeRGBColor) st.color = [a[0], a[1], a[2]].join(',');
+    else if (f === OPS.setFillRGBColor) st.fill = [a[0], a[1], a[2]].join(',');
     else if (f === OPS.setLineWidth) st.w = a[0];
     else if (f === OPS.setDash) st.dash = !!(a[0] && a[0].length);
     else if (f === OPS.constructPath) {
@@ -74,12 +77,27 @@ function strokedPaths(ol) {
       const scale = Math.sqrt(Math.abs(ctm[0] * ctm[3] - ctm[1] * ctm[2]));
       for (const s of path) if (s.length > 1) found.push({ color: st.color, w: +(st.w * scale).toFixed(2), dash: st.dash, pts: s });
       path = []; sub = null;
-    } else if ([OPS.fill, OPS.eoFill, OPS.endPath].includes(f)) { path = []; sub = null; }
+    } else if ([OPS.fill, OPS.eoFill, OPS.endPath].includes(f)) {
+      if (f !== OPS.endPath) for (const s of path) if (s.length > 3) filled.push({ fill: st.fill, pts: s });
+      path = []; sub = null;
+    }
   });
-  return found;
+  return { found, filled };
 }
-const strokes = strokedPaths(await page.getOperatorList());
-const lines = strokes.filter(T.isLiftLine), surface = strokes.filter(s => T.isSurfaceLine?.(s));
+// A lift line drawn as a long thin filled shape: its length, its width, and the line itself
+function sliver(s) {
+  let far = [0, s.pts[0], s.pts[0]];
+  for (const a of s.pts) for (const b of s.pts) { const d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (d > far[0]) far = [d, a, b]; }
+  const [len, a, b] = far;
+  const area = Math.abs(s.pts.reduce((t, p, i) => { const q = s.pts[(i + 1) % s.pts.length]; return t + p[0] * q[1] - q[0] * p[1]; }, 0) / 2);
+  // The outline runs up one side of the line and back down the other, under a point apart: one side will do
+  const ring = s.pts.slice(0, -1), i = ring.indexOf(a), j = ring.indexOf(b);
+  const mid = i < j ? ring.slice(i, j + 1) : [...ring.slice(i), ...ring.slice(0, j + 1)];
+  return { color: s.fill, len, w: len ? +(area / len).toFixed(2) : 0, dash: false, pts: mid, filled: true };
+}
+const { found: strokes, filled } = strokedPaths(await page.getOperatorList());
+const lines = [...strokes.filter(T.isLiftLine), ...(T.isLiftFill ? filled.map(sliver).filter(s => s.pts.length > 1 && T.isLiftFill(s)) : [])];
+const surface = strokes.filter(s => T.isSurfaceLine?.(s));
 const segDist = (p, a, b) => {
   const dx = b[0] - a[0], dy = b[1] - a[1], l = dx * dx + dy * dy;
   const u = l ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l)) : 0;
@@ -101,6 +119,8 @@ for (const lift of T.lifts) {
     const best = lines.map(s => [pathDist(at, s), s]).sort((a, b) => a[0] - b[0])[0];
     if (best && best[0] < 4) claim(lift, best[1]); else console.log(`NO LINE at ${at} for ${lift.name}`);
   }
+  // A letter in a hexagon (Pila): every hexagon on the map with this lift's letter
+  if (lift.letter) lift.labels = text.filter(i => i.s === lift.letter && T.isLetter(i)).map(T.letterBox);
   // The name printed along the line: the line stops either side of the name, in line with it
   for (const word of [lift.label].flat().filter(Boolean)) {
     const l = text.find(i => i.s === word && !i.used && (!lift.labels.length || Math.hypot(i.x - lift.labels[0].x, i.y - lift.labels[0].y) < 40));
@@ -216,7 +236,7 @@ const near3 = (p, a, b) => { // closest point on a stretch of run: [distance on 
   const u = l ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l)) : 0;
   return [Math.hypot(p[0] - a[0] - u * dx, p[1] - a[1] - u * dy), a[2] + u * (b[2] - a[2])];
 };
-function runsFrom(tops, bottomM, reach = 150) {
+function runsFrom(tops, bottomM, reach = 150, notFrom = []) {
   const T0 = tops.map(xy), depth = new Map(), topM = Math.max(...T0.map(t => t[2]));
   for (const r of RUNS) {
     const starts = r.starts.some(s => T0.some(t => Math.hypot(s[0] - t[0], s[1] - t[1]) < reach && Math.abs(s[2] - t[2]) < 80));
@@ -230,7 +250,7 @@ function runsFrom(tops, bottomM, reach = 150) {
       if (r.starts.some(s => s[2] >= bottomM - 30 && from.some(f => f.segs.some(([a, b]) => { const [dist, e] = near3(s, a, b); return dist < 50 && Math.abs(e - s[2]) < 40; })))) depth.set(r, d);
     }
   }
-  const names = k => [...depth].filter(([, v]) => (k ? v > 0 : v === 0)).map(([r]) => r.name).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  const names = k => [...depth].filter(([r, v]) => (k ? v > 0 : v === 0) && !notFrom.includes(r.name)).map(([r]) => r.name).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
   return { top: names(0), below: names(1) };
 }
 
@@ -292,7 +312,7 @@ for (const lift of T.lifts) {
     blurb: lift.blurb, note: lift.note ?? null, osmId: osm.osmId ?? null, photo: await photoOf(lift.photo),
     lines: lift.paths.map(s => s.pts.map(p => [r1(p[0] - crop.x0), r1(p[1] - crop.y0)])),
     labels: lift.labels.map(l => ({ x: r1(l.x - crop.x0), y: r1(l.y - crop.y0), w: r1(l.w), h: r1(l.h), rot: r1(l.rot) })),
-    runs: tops.length && bottomM != null ? runsFrom(tops, bottomM, lift.reach) : { top: [], below: [] },
+    runs: tops.length && bottomM != null ? runsFrom(tops, bottomM, lift.reach, lift.notFrom) : { top: [], below: [] },
   });
 }
 writeFileSync(new URL(`public/data/${id}-lifts.json`, root), JSON.stringify({ built: new Date().toISOString().slice(0, 10), lifts }));

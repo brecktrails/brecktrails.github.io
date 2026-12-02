@@ -1,12 +1,14 @@
-# Trail Explorer (Breckenridge and Zermatt / Cervinia)
+# Trail Explorer (Breckenridge, Zermatt / Cervinia and Pila)
 
 **Live site: https://brecktrails.github.io**
 
-Interactive versions of official ski trail maps for planning a trip. The home page lets you pick a resort: **Breckenridge, Colorado** (`/breck/`) or **Zermatt / Cervinia** (`/zermatt/`, which also covers Valtournenche). Both run the same app. Tap any run on the official map to see its length, vertical drop, steepness and elevation profile (from [OpenSkiMap](https://openskimap.org)), and jump to YouTube videos of it. Tap a lift's line (or, at Breckenridge, its name) to see what kind of lift it is, seats and capacity, whether it is a high-speed detachable, ride time, vertical rise, a short description, a photo where a freely licensed one exists, and the runs you can reach from the top. Tools for first-time visitors: run suggestions by level, a filterable list of all runs, a guide to the five peaks, side-by-side run comparison, a "Compared to Vail" view on every run (stats and commentary against a signature Vail run), difficulty highlighting, live mountain weather (from [Open-Meteo](https://open-meteo.com)), snow measured on the ground at Breckenridge's nearest snow station (the USDA's [Copper Mountain SNOTEL](https://wcc.sc.egov.usda.gov/nwcc/site?sitenum=415)) and tips.
+Interactive versions of official ski trail maps for planning a trip. The home page lets you pick a resort: **Breckenridge, Colorado** (`/breck/`), **Zermatt / Cervinia** (`/zermatt/`, which also covers Valtournenche) or **Pila**, above Aosta in Italy (`/pila/`). All run the same app. Tap any run on the official map to see its length, vertical drop, steepness and elevation profile (from [OpenSkiMap](https://openskimap.org)), and jump to YouTube videos of it. Tap a lift's line (or, at Breckenridge, its name; at Pila, its letter) to see what kind of lift it is, seats and capacity, whether it is a high-speed detachable, ride time, vertical rise, a short description, a photo where a freely licensed one exists, and the runs you can reach from the top. Tools for first-time visitors: run suggestions by level, a filterable list of all runs, a guide to the five peaks, side-by-side run comparison, a "Compared to Vail" view on every run (stats and commentary against a signature Vail run), difficulty highlighting, live mountain weather (from [Open-Meteo](https://open-meteo.com)), snow measured on the ground at Breckenridge's nearest snow station (the USDA's [Copper Mountain SNOTEL](https://wcc.sc.egov.usda.gov/nwcc/site?sitenum=415)) and tips.
 
-Zermatt / Cervinia differs where the mountain does: pistes are numbered rather than named on the map, ratings are European (blue, red, black, and yellow off-piste itineraries, read from the color printed on the map), and measurements default to meters (a button switches between meters and feet at either resort).
+Zermatt / Cervinia differs where the mountain does: pistes are numbered rather than named on the map, ratings are European (blue, red, black, and yellow off-piste itineraries, read from the color printed on the map), and measurements default to meters (a button switches between meters and feet at any resort).
 
-Unofficial planning tool, not affiliated with any ski resort. Trail maps © Breckenridge Ski Resort and Zermatt Bergbahnen AG. Run data © OpenStreetMap contributors via OpenSkiMap.
+Pila works like Zermatt / Cervinia, with three differences. Its map has no yellow itineraries, so there are only blue, red and black. The discs marked R on its map are connecting pistes (raccordi), which the map does not name: each is listed as "Raccordo" with the two pistes it joins. And the map has no sectors, so the six used here are this site's own grouping, by the lift that serves each piste.
+
+Unofficial planning tool, not affiliated with any ski resort. Trail maps © Breckenridge Ski Resort, Zermatt Bergbahnen AG and Pila S.p.A. Run data © OpenStreetMap contributors via OpenSkiMap.
 
 ## What's where
 
@@ -14,16 +16,16 @@ Unofficial planning tool, not affiliated with any ski resort. Trail maps © Brec
 |---|---|
 | `public/` | The website itself: everything that gets hosted |
 | `public/index.html` | Home page: pick a resort |
-| `public/breck/`, `public/zermatt/` | One small page per resort; each loads its settings and the shared app |
+| `public/breck/`, `public/zermatt/`, `public/pila/` | One small page per resort; each loads its settings and the shared app |
 | `public/resorts/<resort>.js` | Everything specific to a resort: wording, peaks or sectors, tips, weather spots, map files, units |
 | `public/app.js` | The app itself, shared by every resort: page layout, map, tappable runs, panels, suggestions, search |
 | `public/styles.css` | Look and layout, including the phone layout |
 | `public/runstats.js` | Looks runs up on OpenSkiMap and works out their stats; shared by the app (live) and the build tools (saved copy) |
-| `public/data/breck.json`, `zermatt.json` | Run label positions on the map + a saved copy of OpenSkiMap details per run |
-| `public/data/breck-lifts.json`, `zermatt-lifts.json` | Lifts: where each one's line is on the map, its details, photo credit and the runs from its top (built by `tools/build_lifts.mjs`) |
-| `tools/lifts/<resort>.mjs` | The hand-written part of the lift data: descriptions, year opened, which photo, and for Zermatt where each lift's line is |
+| `public/data/breck.json`, `zermatt.json`, `pila.json` | Run label positions on the map + a saved copy of OpenSkiMap details per run |
+| `public/data/breck-lifts.json`, `zermatt-lifts.json`, `pila-lifts.json` | Lifts: where each one's line is on the map, its details, photo credit and the runs from its top (built by `tools/build_lifts.mjs`) |
+| `tools/lifts/<resort>.mjs` | The hand-written part of the lift data: descriptions, year opened, which photo, and for Zermatt and Pila where each lift's line is |
 | `public/data/vail.json` | Vail runs for the "Compared to Vail" section |
-| `public/maps/` | Zermatt / Cervinia map images (built by `tools/build_zermatt.mjs`) |
+| `public/maps/` | Zermatt / Cervinia and Pila map images (built by `tools/build_zermatt.mjs` and `tools/build_pila.mjs`) |
 | `public/icons/`, `manifest.webmanifest`, `sw.js` | Logo, browser tab and home-screen icons, and what lets the site install as an app |
 | `public/run/<run>/`, `og-image.jpg` | Share-link pages and preview-card images, one per run (built by `tools/make-share-pages.html`) |
 | `public/trailmap*.jpg` | The Breckenridge trail map rendered from the official PDF (with the sponsor/ad panes removed) |
@@ -51,16 +53,17 @@ Opening a run looks it up on OpenSkiMap there and then, so its stats, elevation 
 The data files hold a saved copy of every run. It is what lists, search, suggestions and comparisons start from, what shows for a moment while a lookup is in flight, and what shows with no signal (labeled with the date it was saved). Runs someone has opened are remembered in their browser, so lists catch up as they go.
 
 - Breckenridge and Vail runs are found by name, so they keep working when OpenSkiMap changes its IDs.
-- Zermatt pistes are matched by number when the data is built, and looked up live by the OpenSkiMap IDs saved then. If a piste is re-edited and its ID changes, it shows the saved copy until the data is rebuilt.
+- Zermatt and Pila pistes are matched by number when the data is built, and looked up live by the OpenSkiMap IDs saved then. If a piste is re-edited and its ID changes, it shows the saved copy until the data is rebuilt.
+- A long piste is often drawn on OpenSkiMap as several pieces. They count as one line where one piece ends within 40 m of where the next starts; pieces that don't join are left out, and the run's panel says so. Pila uses 60 m (`joinGap` in `public/resorts/pila.js`), because the two halves of Couis 1 stop 45 m apart. Lengths here are often shorter than the ones printed on a resort's own map, which tend to measure all the way down to the lift.
 
-To refresh the saved copies: `node tools/build_breck.mjs`, `node tools/build_vail.mjs`, and `node tools/build_zermatt.mjs --no-images` (the last one needs the setup under Zermatt below, and a fresh `--bulk` download to pick up changes).
+To refresh the saved copies: `node tools/build_breck.mjs`, `node tools/build_vail.mjs`, `node tools/build_zermatt.mjs --no-images` and `node tools/build_pila.mjs --no-images` (the last two need the setup under Zermatt below, and a fresh `--bulk` or `--fetch` download to pick up changes).
 
 ## Where lift details come from
 
-`node tools/build_lifts.mjs breck` and `node tools/build_lifts.mjs zermatt` write the lift files (same one-time setup and PDFs as Zermatt below; add `--fetch` to download OpenSkiMap's current lift list, about 70 MB, read once and not kept).
+`node tools/build_lifts.mjs breck`, `node tools/build_lifts.mjs zermatt` and `node tools/build_lifts.mjs pila` write the lift files (same one-time setup and PDFs as Zermatt below; add `--fetch` to download OpenSkiMap's current lift list, about 70 MB, read once and not kept).
 
-- **The line on the map** is read out of the trail map PDF, where lift lines are drawn in one color and width. Breckenridge prints each lift's name along its line, which says whose line it is. Zermatt prints no lift names, so `tools/lifts/zermatt.mjs` gives a point on each lift's line; the tool lists any line no lift has claimed.
-- **Type, seats, capacity, ride time, length and elevations** are OpenSkiMap's. Breckenridge's seats and vertical rise come from the "Lift stats" table printed on its map.
+- **The line on the map** is read out of the trail map PDF, where lift lines are drawn in one color and width. Breckenridge prints each lift's name along its line, which says whose line it is. Zermatt prints no lift names, so `tools/lifts/zermatt.mjs` gives a point on each lift's line; the tool lists any line no lift has claimed. Pila's file does the same, and its lifts can also be tapped by the letter in a hexagon that the map gives each one.
+- **Type, seats, capacity, ride time, length and elevations** are OpenSkiMap's. Breckenridge's seats and vertical rise come from the "Lift stats" table printed on its map; Pila's seats, elevations and ride times come from the lift table on its map.
 - **Year built, builder, and any capacity or ride time OpenSkiMap lacks** are in `tools/lifts/reference.mjs`, collected by hand from skiresort.info's lift pages. The few ride times nobody publishes are worked out from the lift's length and a typical line speed, and the panel marks them "estimate".
 - **Descriptions** are written by hand in `tools/lifts/<resort>.mjs`.
 - **Photos** are shown straight from Wikimedia Commons, or from Creative Commons photos on Flickr, with author and license under each. Only freely licensed photos are used, so only lifts that have one get a photo; every lift has a "Find photos" button that opens an image search instead.
@@ -97,6 +100,15 @@ Map cleanup (cropping and removed panes) is configured at the top of `tools/extr
 4. Run `node tools/build_zermatt.mjs --bulk path/to/runs.geojson`. It prints which piste numbers it could not match so they can be checked by eye. Later runs can leave out `--bulk`.
 
 How the numbers on the map are matched to names, areas and difficulty is explained at the top of `tools/build_zermatt.mjs`.
+
+### Pila
+
+1. Download the official piste map PDF ("skirama") from pila.it and save it as `pdf_download/pila_map.pdf`.
+2. Same one-time setup as Zermatt (step 3 above).
+3. Run `node tools/build_pila.mjs --fetch`, which reads OpenSkiMap's runs.geojson straight from their site and keeps only Pila's runs (or `--bulk path/to/runs.geojson` if you already have the file). Later runs can leave both out.
+4. Run `node tools/build_lifts.mjs pila`.
+
+The tool prints each piste's length on OpenSkiMap next to the length printed on the map, and lists anything it could not match. Three things are written by hand at the top of `tools/build_pila.mjs` and need a look when the map changes: which sector each piste number belongs to, which connecting piste each "R" disc stands for, and names OpenSkiMap spells differently.
 
 ## Adding another resort
 

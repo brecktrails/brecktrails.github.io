@@ -9,6 +9,9 @@
 // E-Chair's and 6-Chair's years are from Wikipedia's history of Breckenridge; the source has none for them.
 // A lift in several sections (Matterhorn Express) has the sections' ride times added up; the three Plateau
 // Rosa T-bars show the figures for the longest one.
+// Pila's were collected in December 2026 from the same site (now at skiresort.com). Its ride times are not
+// used: the lift table printed on Pila's own piste map has them (see tools/lifts/pila.mjs). The site lists
+// Pila–Gorraz and Gorraz–Couis as one gondola, "Pila-Couis", so both carry that lift's year and capacity.
 export default {
   breck: {
     'BreckConnect Gondola': { opened: 2006, capacity: 2800, rideSec: 510, maker: 'Leitner' },
@@ -78,5 +81,18 @@ export default {
     'Eisfluh': { opened: 2002, capacity: 830, rideSec: 210, detachable: false, maker: 'Habegger' },
     'Cieloalto': { opened: 1972, capacity: 1186, detachable: false, maker: 'Leitner' },
     'Plateau Rosa T-bars': { opened: 1980, capacity: 1000, rideSec: 520, maker: 'Von Roll' },
+  },
+  pila: {
+    'Aosta–Pila': { opened: 2008, capacity: 2400, maker: 'Leitner' },
+    'Pila–Gorraz': { opened: 2025, capacity: 2400, maker: 'Leitner' },
+    'Gorraz–Couis': { opened: 2025, capacity: 2400, maker: 'Leitner' },
+    'Couis–Platta de Grévon': { opened: 2024, capacity: 2400, maker: 'Leitner' },
+    'Chamolé': { opened: 1989, capacity: 2000, detachable: true, maker: 'Leitner' },
+    'La Nouva': { opened: 2001, capacity: 2400, detachable: true, maker: 'Leitner' },
+    'Leissé': { opened: 1987, capacity: 2400, detachable: true, maker: 'Leitner' },
+    'Gorraz–Grand Grimod': { opened: 1974, capacity: 914 },
+    'Grimod': { opened: 1987, capacity: 2400, detachable: false, maker: 'Leitner' },
+    'Couis 2': { opened: 2002, capacity: 1110, detachable: false, maker: 'Leitner' },
+    'Grimondet': { opened: 1984, capacity: 1020, detachable: false, maker: 'Leitner' },
   },
 };

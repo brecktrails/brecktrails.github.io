@@ -1,5 +1,5 @@
 // Trail explorer: a resort's official trail map with tappable run names, plus tools for first-time visitors.
-// One copy of this file serves every resort. Each resort has a page (breck/, zermatt/) that loads its
+// One copy of this file serves every resort. Each resort has a page (breck/, zermatt/, pila/) that loads its
 // settings from resorts/<id>.js into window.RESORT, then this file. A resort's data file holds:
 //   labels: where each run name or number is printed on the map (PDF points, origin top-left)
 //   runs:   OpenSkiMap details for each run that could be matched, as of the day the file was built.
@@ -67,6 +67,8 @@ const LEVELS = EU ? {
   black: { name: 'Advanced', sign: 'Black diamond', icon: 'diamond', color: 'var(--black)', blurb: 'Happy on steeper runs and some bumps' },
   expert: { name: 'Expert', sign: 'Double black', icon: 'double', color: 'var(--black)', blurb: 'Bowls, chutes and the steepest terrain' },
 };
+// A resort can leave out ratings its map doesn't have (Pila has no yellow itineraries)
+if (R.levels) for (const k of Object.keys(LEVELS)) if (!R.levels.includes(k)) delete LEVELS[k];
 function signIcon(kind, color = 'var(--muted)') {
   const shapes = {
     circle: `<circle cx="10" cy="10" r="8" fill="${color}"/>`,
@@ -651,7 +653,7 @@ function wireSeason(root, s) {
   // ---------- Live data ----------
   // The saved copy of a run goes out of date whenever the run is redrawn on OpenStreetMap. So each time a
   // run is opened it is looked up on OpenSkiMap again: by name where that works (Breckenridge, Vail),
-  // otherwise by the OpenSkiMap IDs saved with it (Zermatt, whose pistes are matched by number; if those
+  // otherwise by the OpenSkiMap IDs saved with it (Zermatt and Pila, whose pistes are matched by number; if those
   // IDs have changed since the data was built, the saved copy stays, labeled with its date).
   // The panel shows the saved copy at once and redraws when the answer arrives.
   const liveState = {}; // 'run:Wirepatch' -> { state: 'loading' | 'live' | 'saved' | 'offline', at }
@@ -662,7 +664,7 @@ function wireSeason(root, s) {
     const area = RunStats.AREAS[kind === 'vail' ? 'vail' : R.id];
     if (!area && !saved?.osmIds?.length) return;
     liveState[key] = { state: 'loading', at: Date.now() };
-    (area ? RunStats.fetchRun(name, area) : RunStats.fetchIds(saved.osmIds)).then(run => {
+    (area ? RunStats.fetchRun(name, area) : RunStats.fetchIds(saved.osmIds, R.joinGap)).then(run => {
       liveState[key] = { state: run ? 'live' : 'saved', at: Date.now() };
       if (!run) return; // OpenSkiMap no longer has it under this name: keep what we have
       if (kind === 'vail') {

@@ -470,7 +470,7 @@ select {
 
 /* Home page: pick a resort */
 .home .landing-bg { background-image: url("maps/zermatt-small.jpg"); background-position: center 30%; }
-.resorts { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; }
+.resorts { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
 .resort {
   position: relative; display: flex; flex-direction: column; justify-content: flex-end; gap: 4px;
   min-height: 210px; padding: 18px; border-radius: 18px; overflow: hidden;
