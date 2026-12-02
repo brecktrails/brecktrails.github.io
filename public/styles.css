@@ -12,6 +12,8 @@
   --blue: #1565c0;
   --black: #111;
   --youtube: #e62117;
+  --lean: #ec4647; /* graph lines: a lean winter, */
+  --snowy: #257de0; /* and a snowy one */
   --panel-w: 390px;
   --topbar-h: 112px;
 }
@@ -19,13 +21,13 @@
   :root:not([data-theme="light"]) {
     --bg: #0e151d; --surface: #18222d; --text: #e8eef5; --muted: #9aabbd;
     --border: #2a3846; --accent: #5aa2ff; --accent-soft: #1b3150;
-    --shadow: 0 8px 28px rgba(0, 0, 0, 0.5); --black: #e8eef5;
+    --shadow: 0 8px 28px rgba(0, 0, 0, 0.5); --black: #e8eef5; --lean: #eb6263; --snowy: #338ced;
   }
 }
 :root[data-theme="dark"] {
   --bg: #0e151d; --surface: #18222d; --text: #e8eef5; --muted: #9aabbd;
   --border: #2a3846; --accent: #5aa2ff; --accent-soft: #1b3150;
-  --shadow: 0 8px 28px rgba(0,0,0,.5); --black: #e8eef5;
+  --shadow: 0 8px 28px rgba(0,0,0,.5); --black: #e8eef5; --lean: #eb6263; --snowy: #338ced;
 }
 
 * { box-sizing: border-box; }
@@ -234,6 +236,7 @@ svg { flex: none; }
 .btn-primary { background: var(--accent); color: #fff; }
 .btn-sm { height: 36px; font-size: 14px; border-radius: 10px; }
 .source { font-size: 11px; color: var(--muted); margin-top: 14px; }
+.source a, .empty a { color: var(--accent); } /* the browser's own link blue is unreadable in dark mode */
 
 /* Chips (choices in Suggest / All runs) */
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -389,6 +392,39 @@ select {
 .wx-days li { display: grid; grid-template-columns: 56px 28px 1fr auto; align-items: center; gap: 8px; padding: 9px 0; border-top: 1px solid var(--border); font-size: 15px; }
 .wx-day { font-weight: 600; }
 .wx-snow { font-size: 14px; text-align: right; }
+/* Snow station: measured snow, under the forecast */
+.sn { padding: 12px; border-radius: 12px; background: var(--bg); }
+.sn .sub { font-size: 12px; }
+.wx-station-loading { min-height: 330px; } /* about the room the readings take, so the forecast below doesn't jump when they arrive */
+.sn-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 12px 0 14px; }
+.sn-stats > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.sn-label { font-size: 12px; font-weight: 600; color: var(--muted); }
+.sn-val { font-size: 26px; font-weight: 750; line-height: 1.15; }
+.sn-bars { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; align-items: end; }
+.sn-bars li { display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 0; }
+.sn-bars i { display: block; width: 100%; max-width: 28px; border-radius: 4px 4px 0 0; background: var(--accent); }
+.sn-num { font-size: 13px; font-weight: 650; }
+.sn-day { font-size: 11px; color: var(--muted); padding-top: 3px; border-top: 1px solid var(--border); align-self: stretch; text-align: center; }
+/* Snowpack this winter: the USDA's season graph, redrawn */
+.wx-season-loading { min-height: 300px; }
+.swe-chart { width: 100%; height: auto; display: block; touch-action: pan-y; cursor: crosshair; }
+.swe-chart polyline { fill: none; stroke-linejoin: round; stroke-linecap: round; }
+.swe-chart .swe-past polygon { fill: var(--muted); opacity: .14; } /* the two ranges overlap, so the middle one comes out darker */
+.swe-normal { stroke: var(--muted); stroke-width: 1.4; }
+.swe-now { stroke: var(--text); stroke-width: 2.4; }
+.swe-today { fill: var(--text); stroke: var(--surface); stroke-width: 1.5; }
+.swe-proj { stroke-width: 1.3; stroke-dasharray: 3 2.6; }
+.swe-edge { stroke-width: 1; stroke-dasharray: 0.5 2.6; }
+.swe-lean { stroke: var(--lean); }
+.swe-mid { stroke: var(--text); }
+.swe-big { stroke: var(--snowy); }
+.swe-key { width: 16px; height: 0; border-top: 2px solid var(--muted); }
+.swe-key-now { border-top: 3px solid var(--text); }
+.swe-key-past { height: 10px; border: 0; border-radius: 2px; background: var(--muted); opacity: .3; }
+.swe-key-lean { border-top: 2px dashed var(--lean); }
+.swe-key-mid { border-top: 2px dashed var(--text); }
+.swe-key-big { border-top: 2px dashed var(--snowy); }
+.swe-note { margin: 10px 0 0; font-size: 14px; line-height: 1.45; }
 
 /* Tips */
 .tips { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }

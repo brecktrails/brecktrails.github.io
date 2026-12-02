@@ -2,7 +2,7 @@
 
 **Live site: https://brecktrails.github.io**
 
-Interactive versions of official ski trail maps for planning a trip. The home page lets you pick a resort: **Breckenridge, Colorado** (`/breck/`) or **Zermatt / Cervinia** (`/zermatt/`, which also covers Valtournenche). Both run the same app. Tap any run on the official map to see its length, vertical drop, steepness and elevation profile (from [OpenSkiMap](https://openskimap.org)), and jump to YouTube videos of it. Tap a lift's line (or, at Breckenridge, its name) to see what kind of lift it is, seats and capacity, whether it is a high-speed detachable, ride time, vertical rise, a short description, a photo where a freely licensed one exists, and the runs you can reach from the top. Tools for first-time visitors: run suggestions by level, a filterable list of all runs, a guide to the five peaks, side-by-side run comparison, a "Compared to Vail" view on every run (stats and commentary against a signature Vail run), difficulty highlighting, live mountain weather (from [Open-Meteo](https://open-meteo.com)) and tips.
+Interactive versions of official ski trail maps for planning a trip. The home page lets you pick a resort: **Breckenridge, Colorado** (`/breck/`) or **Zermatt / Cervinia** (`/zermatt/`, which also covers Valtournenche). Both run the same app. Tap any run on the official map to see its length, vertical drop, steepness and elevation profile (from [OpenSkiMap](https://openskimap.org)), and jump to YouTube videos of it. Tap a lift's line (or, at Breckenridge, its name) to see what kind of lift it is, seats and capacity, whether it is a high-speed detachable, ride time, vertical rise, a short description, a photo where a freely licensed one exists, and the runs you can reach from the top. Tools for first-time visitors: run suggestions by level, a filterable list of all runs, a guide to the five peaks, side-by-side run comparison, a "Compared to Vail" view on every run (stats and commentary against a signature Vail run), difficulty highlighting, live mountain weather (from [Open-Meteo](https://open-meteo.com)), snow measured on the ground at Breckenridge's nearest snow station (the USDA's [Copper Mountain SNOTEL](https://wcc.sc.egov.usda.gov/nwcc/site?sitenum=415)) and tips.
 
 Zermatt / Cervinia differs where the mountain does: pistes are numbered rather than named on the map, ratings are European (blue, red, black, and yellow off-piste itineraries, read from the color printed on the map), and measurements default to meters (a button switches between meters and feet at either resort).
 
@@ -67,6 +67,14 @@ To refresh the saved copies: `node tools/build_breck.mjs`, `node tools/build_vai
 - **Runs from the top** are worked out from where runs start on OpenSkiMap: runs that begin by a top station, then runs that branch off those on the way down, staying between the lift's bottom and top. It is a guide, not a route planner.
 
 Unlike runs, lifts are not looked up live: the panel shows the saved copy and its date. Small beginner carpets are left out.
+
+## Where the snow station comes from
+
+The Weather panel's "Snow on the ground" section at Breckenridge is read live from the USDA Natural Resources Conservation Service's snow and water data service ([wcc.nrcs.usda.gov](https://www.wcc.nrcs.usda.gov/); free, no account) for the Copper Mountain SNOTEL station, a snowpack gauge at 10,500 ft across the Tenmile Range from the resort. It shows the latest snow depth and its change over 24 hours, the water held in the snowpack against the 1991 to 2020 median for the date, the temperature at the station, and the depth at the start of each of the last seven days (the same start-of-day figures NRCS's own reports show).
+
+Below the forecast, "Snowpack this winter" is the USDA's own [snow water equivalent projection graph](https://www.wcc.nrcs.usda.gov/ftpref/support/states/CO/products/#state=co&element=wteq&stationBasin=415:CO:SNTL) for the station, redrawn to fit a phone. It reads the data file behind that graph, which the USDA rebuilds every day, each time the panel opens: this winter's snowpack day by day, the normal, the range of past winters, and the USDA's projections for the rest of the season (where the snowpack would go from today if the winter went on like each past one). Nothing is saved in this project.
+
+The station is set under `weather.station` in `public/resorts/breck.js`. A resort without one has no such section (Zermatt: SNOTEL only covers the western United States).
 
 ## Rebuilding the map and data
 

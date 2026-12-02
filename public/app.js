@@ -230,6 +230,169 @@ async function getWeather() {
   return data;
 }
 
+// ---------- Snow station ----------
+// Snow measured on the ground at a nearby SNOTEL station (USDA NRCS; free, no account), to go with
+// the modeled forecast. Two lookups: start-of-day values for the past week, which are the figures
+// NRCS's own reports show and come with the 1991-2020 median for the date, and hourly readings for
+// the latest depth and temperature. The station answers in inches and °F, on its own fixed clock.
+const STATION = R.weather.station; // only resorts that have one nearby
+let stationCache = null; // { at, promise }
+function getStation() {
+  if (stationCache && Date.now() - stationCache.at < 15 * 60e3) return stationCache.promise;
+  const now = Date.now(), DAY = 864e5;
+  const clock = ms => new Date(ms + STATION.utcOffset * 3600e3).toISOString().replace('T', ' '); // the station's wall clock
+  const toMs = text => Date.parse(text.replace(' ', 'T') + ':00Z') - STATION.utcOffset * 3600e3;
+  const get = url => fetch(url).then(r => (r.ok ? r.json() : Promise.reject(new Error('station ' + r.status))));
+  const ask = params => Promise.resolve('https://wcc.sc.egov.usda.gov/awdbRestApi/services/v1/data?' + new URLSearchParams({ stationTriplets: STATION.id, returnFlags: 'false', ...params }))
+    .then(url => get(url).catch(() => get(url))) // NRCS's server now and then answers with an error; a second try gets through
+    // { SNWD: [{ date, value, median? }, …], … } with the gaps (hours the sensor missed) dropped
+    .then(d => Object.fromEntries(d[0].data.map(e => [e.stationElement.elementCode, e.values.filter(v => v.value != null)])));
+  const promise = Promise.all([
+    ask({ elements: 'SNWD,WTEQ', duration: 'DAILY', periodRef: 'START', centralTendencyType: 'MEDIAN', beginDate: clock(now - 6 * DAY).slice(0, 10), endDate: clock(now).slice(0, 10) }),
+    ask({ elements: 'SNWD,TOBS', duration: 'HOURLY', beginDate: clock(now - 1.25 * DAY).slice(0, 13) + ':00', endDate: clock(now).slice(0, 16) }).catch(() => ({})),
+  ]).then(([daily, hourly]) => {
+    const days = daily.SNWD || [], water = (daily.WTEQ || []).at(-1), depths = hourly.SNWD || [], temp = (hourly.TOBS || []).at(-1);
+    const latest = depths.at(-1) || days.at(-1);
+    if (!latest) throw new Error('station has no snow depth');
+    // The reading a day before the latest one (or the newest one older than that, if that hour is missing)
+    const before = depths.filter(v => toMs(v.date) <= toMs(latest.date) - DAY).at(-1);
+    return {
+      depth: latest.value, // inches
+      change: before ? latest.value - before.value : null, // inches over 24 hours
+      water: water ? water.value : null, // inches of water the snowpack holds
+      normal: water && water.median > 0 ? Math.round(100 * water.value / water.median) : null, // % of the median for this date
+      temp: temp ? temp.value : null, // °F
+      at: depths.length ? toMs(latest.date) : null, // when the latest reading was taken
+      days: days.map(v => ({ date: v.date, depth: v.value })), // depth at the start of each day
+    };
+  });
+  stationCache = { at: now, promise };
+  promise.catch(() => { if (stationCache?.promise === promise) stationCache = null; }); // don't remember a failure
+  return promise;
+}
+function stationHtml(s) {
+  const m = metric();
+  const snow = inches => (m ? Math.round(inches * 2.54) + ' cm' : Math.round(inches) + '"');
+  const change = s.change == null ? '' : !s.change ? 'No change in 24 hours' : `${s.change > 0 ? 'Up' : 'Down'} ${snow(Math.abs(s.change))} in 24 hours`;
+  const when = s.at && new Date(s.at).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit', timeZone: R.weather.timezone, timeZoneName: 'short' });
+  const stat = (label, value, note) => `<div><span class="sn-label">${label}</span><span class="sn-val">${value}</span><span class="sub">${note}</span></div>`;
+  const today = s.days.at(-1)?.date, max = Math.max(1, ...s.days.map(d => d.depth));
+  const dayName = (d, opts) => new Date(d + 'T12:00').toLocaleDateString(undefined, opts);
+  const bars = s.days.map(d => `<li title="${esc(`${dayName(d.date, { weekday: 'long', month: 'short', day: 'numeric' })}: ${snow(d.depth)} at the start of the day`)}">
+      <span class="sn-num">${snow(d.depth).replace(' cm', '')}</span><i style="height:${Math.round(2 + 46 * d.depth / max)}px"></i>
+      <span class="sn-day">${d.date === today ? 'Today' : dayName(d.date, { weekday: 'short' })}</span></li>`).join('');
+  return `<h3>Snow on the ground</h3>
+    <div class="sn">
+      <div class="wx-name">${esc(STATION.name)} snow station</div>
+      <div class="sub">${esc(STATION.label)} · ${fmtFt(STATION.elev)} · ${esc(STATION.where)}</div>
+      <div class="sn-stats">
+        ${stat('Snow depth', snow(s.depth), change)}
+        ${s.water == null ? '' : stat('Water content',m ? Math.round(s.water * 25.4) + ' mm' : s.water.toFixed(1) + '"', s.normal == null ? '' : `${s.normal}% of normal for today`)}
+        ${s.temp == null ? '' : stat('Temperature', Math.round(m ? (s.temp - 32) / 1.8 : s.temp) + '°', 'at the station')}
+      </div>
+      ${s.days.length > 1 ? `<div class="sn-label">Snow depth at the start of each day${m ? ' (cm)' : ''}</div><ul class="sn-bars">${bars}</ul>` : ''}
+    </div>
+    <p class="source">Measured by the USDA Natural Resources Conservation Service’s <a href="${STATION.page}" target="_blank" rel="noopener">${esc(STATION.name)} SNOTEL station</a>${when ? '; latest reading ' + when : ''}. It is a snowpack gauge near the resort, not a count of what fell on the runs. Water content is the depth of water you’d have if the snowpack melted; “normal” is the 1991–2020 median for the date.</p>`;
+}
+
+// ---------- Snowpack this winter ----------
+// USDA's "snow water equivalent projection" graph for the same station, drawn here from the data file
+// behind it, which USDA rebuilds every day: the water in this winter's snowpack day by day, the normal
+// (1991-2020 median), the range of past winters, and USDA's projections of where it could go from today.
+// One row per day of the water year (Oct 1 to Sep 30), in inches.
+const PROJ = [['Min', 'lean edge'], ['10%', 'lean'], ['30%', 'lean'], ['50%', 'mid'], ['70%', 'big'], ['90%', 'big'], ['Max', 'big edge']]; // USDA's projection lines, low to high
+let seasonCache = null; // { at, promise }
+function getSeason() {
+  if (seasonCache && Date.now() - seasonCache.at < 15 * 60e3) return seasonCache.promise;
+  const promise = fetch(STATION.season + '.json').then(r => (r.ok ? r.json() : Promise.reject(new Error('season ' + r.status)))).then(all => {
+    const year = Math.max(...Object.keys(all[0]).filter(k => /^\d{4}$/.test(k))); // the water year under way
+    const july = all.findIndex(r => r.date === '07-01'); // the snow is gone by July, so the graph stops there
+    const rows = all.slice(0, july < 0 ? all.length : july).filter(r => year % 4 === 0 || r.date !== '02-29').map(r => ({
+      date: r.date, now: r[year], normal: r["Median ('91-'20)"], min: r.Min, lo: r['10%'], hi: r['90%'], max: r.Max,
+      proj: PROJ.map(([k]) => r[k + ' Proj (POR)']),
+    }));
+    const today = rows.findLastIndex(r => r.now != null);
+    if (today < 0) throw new Error('season has no readings');
+    const peak = all.find(r => r['Median Peak SWE'] != null); // when a normal winter's snowpack tops out, and at what
+    return { rows, today, peak: peak ? { date: peak.date, value: peak['Median Peak SWE'] } : null };
+  });
+  seasonCache = { at: Date.now(), promise };
+  promise.catch(() => { if (seasonCache?.promise === promise) seasonCache = null; });
+  return promise;
+}
+const SW = { w: 320, h: 214, l: 26, r: 314, t: 8, b: 192 }; // graph size and plot area
+const monthDay = d => new Date(2004, d.slice(0, 2) - 1, +d.slice(3)).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }); // '04-26' -> Apr 26
+// What the graph and its hover readout share: units, and where a day and an amount of water land on it
+function seasonScale(s) {
+  const m = metric(), k = m ? 25.4 : 1, n = s.rows.length - 1;
+  const top = Math.max(...s.rows.flatMap(r => [r.max, r.now, ...r.proj]).filter(v => v != null)) * k;
+  const step = [1, 2, 5, 10, 20, 50, 100, 200, 500].find(st => top / st <= 7) || 1000, hi = Math.ceil(top / step) * step;
+  return {
+    m, step, hi, n,
+    fmt: v => (m ? Math.round(v * k) + ' mm' : v.toFixed(1) + '"'),
+    X: i => SW.l + i / n * (SW.r - SW.l), Y: v => SW.b - v * k / hi * (SW.b - SW.t),
+  };
+}
+function seasonHtml(s) {
+  const { m, step, hi, n, fmt, X, Y } = seasonScale(s), { rows, today } = s;
+  const pts = (get, from = 0, to = n) => rows.slice(from, to + 1).map((r, j) => [from + j, get(r)]).filter(p => p[1] != null).map(([i, v]) => X(i).toFixed(1) + ',' + Y(v).toFixed(1));
+  const band = (upper, lower) => `<polygon points="${[...pts(upper), ...pts(lower).reverse()].join(' ')}"/>`;
+  let axes = '';
+  for (let v = 0; v <= hi; v += step) axes += `<line x1="${SW.l}" x2="${SW.r}" y1="${Y(v / (m ? 25.4 : 1))}" y2="${Y(v / (m ? 25.4 : 1))}" class="grid"/><text x="${SW.l - 4}" y="${Y(v / (m ? 25.4 : 1)) + 3}" class="axis" text-anchor="end">${v}${m ? '' : '"'}</text>`;
+  rows.forEach((r, i) => {
+    if (!r.date.endsWith('-01')) return;
+    const name = new Date(2004, r.date.slice(0, 2) - 1, 1).toLocaleDateString(undefined, { month: 'short' });
+    axes += `${i ? `<line x1="${X(i)}" x2="${X(i)}" y1="${SW.t}" y2="${SW.b}" class="grid"/>` : ''}<text x="${X(Math.min(i + 15, n))}" y="${SW.b + 13}" class="axis" text-anchor="middle">${name}</text>`;
+  });
+  const lines = PROJ.map(([, cls], p) => `<polyline points="${pts(r => r.proj[p], today).join(' ')}" class="swe-proj ${cls.split(' ').map(c => 'swe-' + c).join(' ')}"/>`).join('');
+  const now = rows[today], share = now.normal > 0 ? Math.round(100 * now.now / now.normal) : null;
+  // Where each projection tops out, for readers who'd rather have the numbers than the picture
+  const tops = [1, 3, 5].map(p => Math.max(...rows.slice(today + 1).map(r => r.proj[p]).filter(v => v != null)));
+  const outlook = today < n && tops.every(Number.isFinite) ? ` From here, USDA’s middle projection tops out near ${fmt(tops[1])}; a lean finish would mean about ${fmt(tops[0])}, a snowy one about ${fmt(tops[2])}.` : '';
+  const key = (cls, label) => `<li><span class="swe-key swe-key-${cls}"></span>${label}</li>`;
+  return `<h3>Snowpack this winter</h3>
+    <p class="intro">Water held in the snowpack at the ${esc(STATION.name)} station${m ? ', in mm' : ''}, with USDA’s projections for the rest of the season.</p>
+    <div class="elev swe">
+      <svg viewBox="0 0 ${SW.w} ${SW.h}" class="elev-chart swe-chart" role="img" aria-label="Snowpack this winter against normal, the range of past winters, and USDA’s projections">
+        ${axes}<g class="swe-past">${band(r => r.max, r => r.min)}${band(r => r.hi, r => r.lo)}</g>
+        <polyline points="${pts(r => r.normal).join(' ')}" class="swe-normal"/>
+        ${lines}<polyline points="${pts(r => r.now, 0, today).join(' ')}" class="swe-now"/>
+        <circle cx="${X(today)}" cy="${Y(now.now)}" r="3.2" class="swe-today"/>
+        <g class="elev-cursor" visibility="hidden"><line y1="${SW.t}" y2="${SW.b}" class="elev-guide"/><circle r="4.5" class="elev-dot"/></g>
+      </svg>
+      <div class="elev-tip" hidden></div>
+    </div>
+    <ul class="elev-legend">${key('now', 'This winter')}${key('normal', 'Normal')}${key('past', 'Past winters')}</ul>
+    <ul class="elev-legend"><li>Projected:</li>${key('lean', 'lean')}${key('mid', 'middle')}${key('big', 'snowy')}</ul>
+    <p class="swe-note">As of ${monthDay(now.date)} the snowpack holds ${fmt(now.now)} of water${share == null ? '' : `, ${share}% of normal for the date`}${s.peak ? `. A normal winter peaks at ${fmt(s.peak.value)} around ${monthDay(s.peak.date)}` : ''}.${outlook}</p>
+    <p class="source">Data and projections from the USDA Natural Resources Conservation Service, refreshed daily: <a href="${esc(STATION.graph)}" target="_blank" rel="noopener">USDA’s own graph</a>. The projections start from today’s snowpack and follow how past winters (the station’s record since 1979) went from this date: dashed lines mark the lowest, 10%, 30%, middle, 70%, 90% and highest of those. Shading is the range of past winters, darker for the middle 80%. Normal is the 1991–2020 median. Hover or tap for a day’s figures.</p>`;
+}
+// Hover/tap readout: the day under the pointer
+function wireSeason(root, s) {
+  const el = root.querySelector('.swe'), svg = el.querySelector('svg'), cursor = el.querySelector('.elev-cursor'), tip = el.querySelector('.elev-tip');
+  const { n, fmt, X, Y } = seasonScale(s);
+  const show = e => {
+    const pt = new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.getScreenCTM().inverse());
+    const i = Math.round(Math.min(Math.max((pt.x - SW.l) / (SW.r - SW.l), 0), 1) * n), r = s.rows[i];
+    const ahead = i > s.today && r.proj[3] != null, at = ahead ? r.proj[3] : r.now ?? r.normal;
+    const x = X(i), y = Y(at);
+    cursor.setAttribute('visibility', 'visible');
+    cursor.querySelector('line').setAttribute('x1', x); cursor.querySelector('line').setAttribute('x2', x);
+    cursor.querySelector('circle').setAttribute('cx', x); cursor.querySelector('circle').setAttribute('cy', y);
+    tip.innerHTML = `<strong>${monthDay(r.date)}</strong>
+      ${ahead ? `<span>Projected ${fmt(r.proj[3])}</span><span class="sub">Lean to snowy: ${fmt(r.proj[1])} to ${fmt(r.proj[5])}</span>` : r.now != null ? `<span>This winter ${fmt(r.now)}</span>` : ''}
+      <span>Normal ${fmt(r.normal)}</span><span class="sub">Past winters: ${fmt(r.min)} to ${fmt(r.max)}</span>`;
+    tip.hidden = false;
+    const box = el.getBoundingClientRect(), px = x / SW.w * box.width;
+    tip.style.left = (px + 12 + tip.offsetWidth > box.width ? Math.max(px - 12 - tip.offsetWidth, 0) : px + 12) + 'px';
+    tip.style.top = Math.max(y / SW.h * box.height - tip.offsetHeight - 10, 0) + 'px';
+  };
+  const hide = () => { cursor.setAttribute('visibility', 'hidden'); tip.hidden = true; };
+  svg.addEventListener('pointermove', show);
+  svg.addEventListener('pointerdown', show);
+  svg.addEventListener('pointerleave', hide);
+}
+
 (async function main() {
   const [data, VAIL, liftData] = await Promise.all([
     fetch(BASE + R.data).then(r => r.json()),
@@ -745,6 +908,22 @@ async function getWeather() {
     },
 
     weather() {
+      const showing = () => stack[stack.length - 1]?.type === 'weather';
+      // The snow station loads on its own, so a slow or failed lookup never holds up the forecast
+      // and so does USDA's season graph, under the forecast
+      const station = STATION ? '<div id="wx-station"></div>' : '', season = STATION?.season ? '<div id="wx-season"></div>' : '';
+      const fillPart = (id, title, loading, get, show, link) => {
+        if (!$(id)) return;
+        $(id).innerHTML = `<h3>${title}</h3><p class="intro ${id}-loading">${loading}</p>`;
+        const here = () => showing() && $(id);
+        get().then(d => { if (here()) show($(id), d); }, () => {
+          if (here()) $(id).innerHTML = `<h3>${title}</h3><p class="empty">Couldn’t reach the USDA for this. <a href="${link}" target="_blank" rel="noopener">Open it on their site</a></p>`;
+        });
+      };
+      const fillStation = () => {
+        fillPart('wx-station', 'Snow on the ground', `Loading the ${esc(STATION?.name)} snow station…`, getStation, (el, s) => { el.innerHTML = stationHtml(s); }, STATION?.page);
+        fillPart('wx-season', 'Snowpack this winter', 'Loading the USDA’s season graph…', getSeason, (el, s) => { el.innerHTML = seasonHtml(s); wireSeason(el, s); }, esc(STATION?.graph));
+      };
       body.innerHTML = `<h2>Mountain weather</h2><p class="intro">Loading the latest forecast…</p>`;
       getWeather().then(([base, top]) => {
         if (stack[stack.length - 1]?.type !== 'weather') return; // panel moved on while loading
@@ -775,12 +954,16 @@ async function getWeather() {
         body.innerHTML = `<h2>Mountain weather</h2><p class="intro">Updated ${updated}</p>
           <div class="wx-spots">${spot(WX_SPOTS[0], base)}${spot(WX_SPOTS[1], top)}</div>
           ${alerts.map(([i, t, d]) => `<div class="wx-alert"><span>${i}</span><div><strong>${t}</strong><span>${d}</span></div></div>`).join('')}
+          ${station}
           <h3>Next 5 days</h3>
           <ul class="wx-days">${days}</ul>
-          <p class="source">Temperatures for the base; snow for the summit. Forecast by <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a>, modeled for these elevations, not live station readings. Check the resort for lift and wind holds.</p>`;
+          <p class="source">Temperatures for the base; snow for the summit. Forecast by <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a>, modeled for these elevations, not live station readings. Check the resort for lift and wind holds.</p>
+          ${season}`;
+        fillStation();
       }).catch(() => {
-        if (stack[stack.length - 1]?.type !== 'weather') return;
-        body.innerHTML = `<h2>Mountain weather</h2><p class="empty">Couldn’t load the forecast. Check your connection and try again.</p>`;
+        if (!showing()) return;
+        body.innerHTML = `<h2>Mountain weather</h2><p class="empty">Couldn’t load the forecast. Check your connection and try again.</p>${station}${season}`;
+        fillStation();
       });
     },
 

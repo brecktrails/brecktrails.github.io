@@ -71,6 +71,17 @@ window.RESORT = {
       { name: 'Summit', place: 'Top of Imperial', lat: 39.4757, lon: -106.0961, elev: 3914 },
     ],
     windNote: 'Upper lifts like Imperial and the T-bar may be on wind hold.',
+    // Snow measured on the ground at the nearest SNOTEL station (USDA NRCS, wcc.nrcs.usda.gov).
+    // utcOffset is the clock the station reports in (Pacific Standard all year). elev is in meters.
+    station: {
+      id: '415:CO:SNTL', name: 'Copper Mountain', label: 'SNOTEL 415', elev: 3200.4, utcOffset: -8,
+      where: 'west of Breck’s peaks, across the Tenmile Range', // about 5 miles from the Peak 8 base
+      page: 'https://wcc.sc.egov.usda.gov/nwcc/site?sitenum=415',
+      // USDA's season graph for the station ("snow water equivalent projection"). The app draws its own
+      // from the data file behind that graph (season + '.json') and links to the page USDA shows it on.
+      season: 'https://nwcc-apps.sc.egov.usda.gov/awdb/site-plots/Proj/WTEQ/CO/Copper%20Mountain',
+      graph: 'https://www.wcc.nrcs.usda.gov/ftpref/support/states/CO/products/#state=co&element=wteq&stationBasin=415:CO:SNTL',
+    },
   },
 
   videoSearch: r => 'breckenridge ' + r.name, // what to look up on YouTube for a run
