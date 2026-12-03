@@ -96,6 +96,18 @@ const T = R.text; // the resort's own wording: "Peaks" or "Sectors", and so on
 const MAP_LIST = R.maps || [{ id: 'main', ...R.map }];
 if (R.maps) document.body.classList.add('multi-map');
 
+// ---------- Is there a trip to show ----------
+// The trip is set in trip.js: its dates, and the resorts whose pages show it. The page below gets a
+// "My trip" button and card only at those resorts, and only until the trip's last day (see "My trip").
+const TRIP = window.TRIP?.resorts.some(r => r.id === R.id) ? window.TRIP : null;
+// For testing: ?today=2027-02-02 in the address makes the page act as if it were that day
+const TEST_TODAY = (new URLSearchParams(location.search).get('today') || '').match(/^\d{4}-\d\d-\d\d$/)?.[0] || null;
+const isoDay = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const todayIso = () => TEST_TODAY || isoDay(new Date()); // by the device's calendar
+const daysFrom = (a, b) => Math.round((Date.parse(b + 'T00:00Z') - Date.parse(a + 'T00:00Z')) / 864e5); // whole days from a to b
+const addDays = (date, n) => new Date(Date.parse(date + 'T12:00Z') + n * 864e5).toISOString().slice(0, 10);
+const tripOn = () => !!TRIP && todayIso() <= TRIP.days[TRIP.days.length - 1].date; // nothing shows once the trip is over
+
 // ---------- Page ----------
 // The page itself is the same for every resort, so it is built here and filled in from the resort's settings.
 document.body.innerHTML = `
@@ -107,6 +119,7 @@ document.body.innerHTML = `
       <p class="eyebrow">${R.eyebrow} · <span id="run-count"></span> runs</p>
       <h1>${R.title}</h1>
       <p class="lead">${R.lead}</p>
+      ${tripOn() ? '<a id="trip-card" class="trip-card" href="#trip"></a>' : ''}
       ${R.maps ? `<ul class="resorts map-tiles">${R.maps.map(m => `<li><a class="resort" href="#map/${m.id}" style="--photo:url('${m.small}')">
           <strong>${m.name}</strong>
           <span class="what">${m.blurb}</span>
@@ -158,6 +171,9 @@ document.body.innerHTML = `
         <button class="tool" data-open="weather">
           <span id="wx-chip" class="wx-chip" aria-hidden="true">⛅</span>
           Weather</button>
+        ${tripOn() ? `<button class="tool" data-open="trip">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5h16v13H4zM4 10.5h16M8 4v4M16 4v4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          My trip <span id="trip-chip" class="badge"></span></button>` : ''}
         <div class="levels" role="group" aria-label="Highlight runs on the map by difficulty">
           <span class="levels-label">Show</span>
           ${Object.entries(LEVELS).map(([k, v]) => `<button class="level" data-level="${k}" aria-pressed="false" title="Highlight ${v.sign.toLowerCase()} runs">${signIcon(v.icon, v.color)}</button>`).join('')}
@@ -457,6 +473,241 @@ function wireSeason(root, s) {
   svg.addEventListener('pointerleave', hide);
 }
 
+// ---------- My trip ----------
+// One trip, set in trip.js: its dates, and the resorts whose pages show it. For those dates the panel shows
+// what each of the last 30 winters was like (a small file per resort, built once by tools/build_trip.mjs,
+// because history doesn't change), how this winter's snowpack is doing (the season feed above), and, once
+// the days come within reach of it, the forecast. Everything follows the device's date: the countdown,
+// the switch from odds to forecast, and the whole thing going away after the last day. Whether there is a
+// trip to show today is worked out further up ("Is there a trip to show"), because the page is built from it.
+const tripDay = (date, opts = { month: 'short', day: 'numeric' }) => new Date(date + 'T12:00').toLocaleDateString(undefined, opts);
+// This site's own classes for a day. Snow is the water the station's snowpack gained that day, in inches:
+// 0.2" is roughly 2 to 4" of snow, 0.4" roughly 5" or more. Sun is hours of sunshine at the summit; wind is its strongest gust, mph.
+const TRIP_RULES = { dusting: 0.1, fresh: 0.2, big: 0.4, sunny: 9, grey: 6, windy: 50, reach: 15, firm: 7 }; // reach: how many days ahead the forecast goes; firm: when it is more than an early outlook
+const SNOW_CLASSES = ['No new snow', 'Dusting', 'Fresh snow', 'Big day'];
+const snowClass = gain => (gain == null ? -1 : gain >= TRIP_RULES.big ? 3 : gain >= TRIP_RULES.fresh ? 2 : gain >= TRIP_RULES.dusting ? 1 : 0);
+const SKI = TRIP ? TRIP.days.map((d, i) => (d.kind === 'ski' ? i : -1)).filter(i => i >= 0) : []; // which of the trip's days are ski days
+// Where the trip stands today, for the countdown: { big, label } read as one line ("77 days to first chair"), chip for the toolbar
+function tripStatus() {
+  const today = todayIso(), ski = SKI.map(i => TRIP.days[i].date), n = daysFrom(today, ski[0]);
+  if (n > 0) return { big: String(n), label: n === 1 ? 'day to first chair' : 'days to first chair', chip: n === 1 ? '1 day' : n + ' days' };
+  const k = ski.indexOf(today);
+  if (k === 0) return { big: 'Day 1', label: `of ${ski.length}: first chair today`, chip: 'Day 1' };
+  if (k > 0) return { big: 'Day ' + (k + 1), label: `of ${ski.length} on the snow`, chip: 'Day ' + (k + 1) };
+  return { big: 'Heading home', label: 'today', chip: 'Home' };
+}
+// The saved history for every resort the trip is shown at, as { breck: file, … }: this resort's for the panel, the others' for "Same dates elsewhere"
+let tripFiles = null, tripLoading = null;
+const getTripData = () => (tripLoading ||= Promise.all(TRIP.resorts.map(r => fetch(BASE + TRIP.data(r.id)).then(res => res.json()).catch(() => null)))
+  .then(files => {
+    const all = Object.fromEntries(files.filter(Boolean).map(f => [f.resort, f]));
+    if (!all[R.id]) throw new Error('no trip history for ' + R.id);
+    return (tripFiles = all);
+  }).catch(err => { tripLoading = null; throw err; }));
+// The odds for one resort, from its file. Ski days only, except byDay, which has every day of the trip.
+function tripOdds(d) {
+  const W = d.winters, years = Object.keys(W).map(Number).sort((a, b) => a - b);
+  const all = (key, days = SKI) => years.flatMap(y => days.map(i => W[y][key][i])).filter(v => v != null);
+  const share = (list, test) => (list.length ? Math.round(100 * list.filter(test).length / list.length) : null);
+  const tripsWith = (key, test) => years.filter(y => SKI.some(i => W[y][key][i] != null && test(W[y][key][i]))).length;
+  const mid = (list, p = 0.5) => { // the value p of the way up the sorted list (0.5: the median)
+    const s = [...list].sort((a, b) => a - b), k = (s.length - 1) * p, lo = Math.floor(k);
+    return s.length ? s[lo] + (s[Math.ceil(k)] - s[lo]) * (k - lo) : null;
+  };
+  const gains = all('gain'), suns = all('sun'), his = all('hi'), gusts = all('gust'), depths = all('depth');
+  return {
+    years, trips: years.length,
+    fresh: share(gains, g => g >= TRIP_RULES.fresh), big: share(gains, g => g >= TRIP_RULES.big),
+    freshTrips: tripsWith('gain', g => g >= TRIP_RULES.fresh),
+    dryTrips: years.filter(y => SKI.every(i => !(W[y].gain[i] >= TRIP_RULES.dusting))).length,
+    sunny: share(suns, s => s >= TRIP_RULES.sunny), grey: share(suns, s => s < TRIP_RULES.grey),
+    hi: mid(his), hiLow: mid(his, 0.1), hiHigh: mid(his, 0.9), baseHi: mid(all('baseHi')),
+    windy: share(gusts, g => g >= TRIP_RULES.windy), windyTrips: tripsWith('gust', g => g >= TRIP_RULES.windy),
+    depth: depths.length ? { mid: mid(depths), min: Math.min(...depths), max: Math.max(...depths), since: years.find(y => SKI.some(i => W[y].depth[i] != null)) } : null,
+    byDay: TRIP.days.map((_, i) => ({ fresh: share(all('gain', [i]), g => g >= TRIP_RULES.fresh), hi: mid(all('hi', [i])) })),
+  };
+}
+// The history is saved in °F, mph and inches; these show it in the units the visitor picked
+const tripTemp = f => Math.round(metric() ? (f - 32) / 1.8 : f) + '°';
+const tripWind = mph => (metric() ? Math.round(mph * 1.609 / 5) * 5 + ' km/h' : Math.round(mph) + ' mph');
+const tripSnow = inches => (metric() ? Math.round(inches * 2.54) + ' cm' : Math.round(inches) + '"');
+const tripWater = inches => (metric() ? Math.round(inches * 25.4) + ' mm' : inches.toFixed(1) + '"');
+// The forecast for the trip's days, once they are within its reach: Open-Meteo goes 15 days ahead, so
+// each day comes into range one at a time. Kept for 15 minutes, like the weather. Under a test date the
+// real forecast is re-dated to start on the pretend day, so the switch can be seen (the numbers are today's).
+let tripFxFailed = 0; // when the last try failed, so the panel doesn't ask again straight away
+let tripFx = null; // { at, units, byDate: { '2027-02-17': { code, hi, lo, baseHi, snow, gust, sun } } }
+const tripFxWanted = () => TRIP.days.some(d => { const n = daysFrom(todayIso(), d.date); return n >= 0 && n <= TRIP_RULES.reach; });
+const tripFxNow = () => (tripFx && tripFx.units === units && Date.now() - tripFx.at < 15 * 60e3 ? tripFx : null);
+async function getTripForecast() {
+  if (tripFxNow()) return tripFx;
+  const asked = units;
+  const res = await fetch('https://api.open-meteo.com/v1/forecast?' + new URLSearchParams({
+    latitude: WX_SPOTS.map(s => s.lat).join(','), longitude: WX_SPOTS.map(s => s.lon).join(','), elevation: WX_SPOTS.map(s => s.elev).join(','),
+    daily: 'weather_code,temperature_2m_max,temperature_2m_min,snowfall_sum,wind_gusts_10m_max,sunshine_duration',
+    ...(asked === 'metric' ? {} : { temperature_unit: 'fahrenheit', wind_speed_unit: 'mph', precipitation_unit: 'inch' }),
+    timezone: R.weather.timezone, forecast_days: TRIP_RULES.reach + 1,
+  }));
+  if (!res.ok) throw new Error('trip forecast ' + res.status);
+  const [base, top] = (await res.json()).map(spot => spot.daily);
+  const byDate = {};
+  top.time.forEach((t, i) => {
+    byDate[TEST_TODAY ? addDays(TEST_TODAY, i) : t] = {
+      code: top.weather_code[i], hi: top.temperature_2m_max[i], lo: top.temperature_2m_min[i], baseHi: base.temperature_2m_max[i],
+      snow: top.snowfall_sum[i], gust: top.wind_gusts_10m_max[i], sun: top.sunshine_duration[i] == null ? null : top.sunshine_duration[i] / 3600,
+    };
+  });
+  return (tripFx = { at: Date.now(), units: asked, byDate });
+}
+
+// The panel, from the saved history (`all`: every resort's file). `fx` is the forecast when it is in hand;
+// `waiting` says why it isn't ('loading' or 'failed') when the trip's days are within its reach. `year` is the winter in the readout.
+function tripHtml(all, fx, waiting, year) {
+  const own = all[R.id], o = tripOdds(own), today = todayIso(), st = tripStatus(), m = metric();
+  const me = TRIP.resorts.find(r => r.id === R.id), dest = TRIP.resorts.find(r => r.id === TRIP.destination);
+  const first = TRIP.days[0].date, end = last(TRIP.days).date;
+  const fm = fx?.units === 'metric', windUnit = fm ? 'km/h' : 'mph'; // the forecast comes in the units it was asked for
+  const fxSnow = v => (v >= (fm ? 0.5 : 0.1) ? '❄️ ' + v.toFixed(fm ? 0 : 1) + (fm ? ' cm' : '"') : null);
+  const deg0 = v => (Math.round(v) || 0) + '°';
+  const days = TRIP.days.map((day, i) => {
+    const n = daysFrom(today, day.date), f = n >= 0 && fx?.byDate[day.date];
+    return { day, i, n, f: f && f.hi != null ? f : null, odds: o.byDay[i] };
+  });
+  // The strip: a day shows its odds until the forecast reaches it
+  const strip = days.map(({ day, n, f, odds }) => {
+    let inner;
+    if (n < 0) inner = '<span class="trip-sub">Done</span>';
+    else if (f) {
+      const [label, icon] = wxCode(f.code);
+      inner = `<span class="trip-ic" title="${label}">${icon}</span><span class="trip-main">${deg0(f.hi)}</span>
+        <span class="trip-sub">${fxSnow(f.snow) || 'no snow'}</span>
+        ${n > TRIP_RULES.firm ? `<span class="trip-tag">Early outlook</span><span class="trip-sub">Usually ${odds.fresh}% fresh snow</span>` : ''}`;
+    } else inner = `<span class="trip-main">${odds.fresh}%</span><span class="trip-sub">fresh snow</span><span class="trip-sub">High ${tripTemp(odds.hi)}</span>`;
+    return `<li class="trip-${day.kind}${n === 0 ? ' trip-today' : ''}${n < 0 ? ' trip-past' : ''}">
+      <span class="trip-dow">${n === 0 ? 'Today' : tripDay(day.date, { weekday: 'short' })}</span><span class="trip-num">${+day.date.slice(8)}</span>
+      <span class="trip-kind">${day.kind === 'ski' ? 'Ski' : 'Travel'}</span>${inner}</li>`;
+  }).join('');
+  const reached = days.filter(d => d.f), reachDate = addDays(first, -TRIP_RULES.reach);
+  const stripNote = reached.length
+    ? `Days with a weather symbol show the forecast for the summit: its high and new snow.${reached.some(d => d.n > TRIP_RULES.firm) ? ' More than a week ahead it is only an early outlook and will change, so the usual odds stay beside it.' : ''}`
+    : `Each day shows how often it brought fresh snow, and its typical summit high, over the last ${o.trips} winters. ${waiting === 'loading' ? 'Loading the forecast…' : waiting === 'failed' ? 'Couldn’t load the forecast. Check your connection and open this again.' : `The forecast starts to reach these days on ${tripDay(reachDate)}.`}`;
+  const fxList = !reached.length ? '' : `<h3>Forecast for your days</h3>
+    <ul class="wx-days trip-fx">${reached.map(({ day, n, f }) => {
+      const [label, icon] = wxCode(f.code);
+      const more = [f.baseHi != null && `Base high ${deg0(f.baseHi)}`, f.gust != null && `gusts to ${Math.round(f.gust)} ${windUnit} up top`, f.sun != null && `${Math.round(f.sun)} h of sun`].filter(Boolean).join(' · ');
+      return `<li><span class="wx-day">${n === 0 ? 'Today' : `${tripDay(day.date, { weekday: 'short' })} ${+day.date.slice(8)}`}</span><span title="${label}">${icon}</span>
+        <span class="wx-hilo">${deg0(f.hi)} <span class="sub">/ ${deg0(f.lo)} up top</span></span>
+        <span class="wx-snow">${fxSnow(f.snow) || '<span class="sub">no snow</span>'}</span>
+        <span class="trip-fx-more sub">${n > TRIP_RULES.firm ? '<span class="trip-tag">Early outlook</span> ' : ''}${more}</span></li>`;
+    }).join('')}</ul>
+    ${today >= first ? '<button class="btn btn-outline btn-sm trip-live" data-view="weather">Open Weather for live readings</button>' : ''}
+    <p class="source">Temperatures and snow for the summit. Forecast by <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a>, updated ${new Date(fx.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}. It reaches ${TRIP_RULES.reach} days ahead; the far end of it is a rough guide.</p>`;
+
+  const tile = (label, value, note) => `<div><span class="sn-label">${label}</span><span class="sn-val">${value}</span><span class="sub">${note}</span></div>`;
+  const depth = o.depth ? ` The station had ${tripSnow(o.depth.mid)} of snow on the ground on a typical one of these days (from ${tripSnow(o.depth.min)} to ${tripSnow(o.depth.max)}, measured since ${o.depth.since}).` : '';
+  const others = TRIP.resorts.filter(r => all[r.id]).map(r => ({ r, o: r.id === R.id ? o : tripOdds(all[r.id]) }));
+  const row = (label, get) => `<tr><th>${label}</th>${others.map(c => `<td${c.r.id === R.id ? ' class="trip-here"' : ''}>${get(c.o)}</td>`).join('')}</tr>`;
+  const elsewhere = R.id !== TRIP.destination, sameStation = elsewhere && all[TRIP.destination]?.station === own.station;
+  const longDay = { weekday: 'short', month: 'short', day: 'numeric' };
+  return `<h2>My trip: ${esc(me.name)}</h2>
+    <p class="intro">${tripDay(first, longDay)} to ${tripDay(end, { ...longDay, year: 'numeric' })} · ${SKI.length} ski days</p>
+    ${elsewhere ? `<p class="trip-alt">You’re going to ${esc(dest.short)}. This is the same trip here.${sameStation ? ` ${esc(me.short)} shares ${esc(dest.short)}’s snow station, so the snow figures match.` : ''}</p>` : ''}
+    ${TEST_TODAY ? `<p class="empty">Test view: acting as if today were ${tripDay(TEST_TODAY, { month: 'short', day: 'numeric', year: 'numeric' })}. Any forecast shown is today’s real one, moved onto these dates.</p>` : ''}
+    <div class="trip-count"><strong>${st.big}</strong><span>${st.label}</span></div>
+    <ul class="trip-days">${strip}</ul>
+    <p class="trip-strip-note sub">${stripNote}</p>
+    ${fxList}
+    <h3>Your ${SKI.length} ski days, over the last ${o.trips} winters</h3>
+    <div class="sn-stats trip-tiles">
+      ${tile('Fresh snow day', o.fresh + '%', `of ski days. At least one in ${o.freshTrips} of ${o.trips} trips.`)}
+      ${tile('Mostly sunny day', o.sunny + '%', `of ski days. Grey all day: ${o.grey}%.`)}
+      ${tile('Typical summit high', tripTemp(o.hi) + (m ? 'C' : 'F'), `Usually ${tripTemp(o.hiLow)} to ${tripTemp(o.hiHigh)}. At the base: ${tripTemp(o.baseHi)}.`)}
+      ${tile('Very windy up top', o.windy + '%', `of ski days. At least one in ${o.windyTrips} of ${o.trips} trips.`)}
+    </div>
+    <p class="trip-more sub">A big snow day is rarer: ${o.big}% of ski days. ${o.dryTrips} of ${o.trips} trips saw no new snow at all.${depth}</p>
+    <h3>Your trip, replayed in each winter</h3>
+    <p class="intro">One column per winter, ${o.years[0]} to ${last(o.years)}; one row per day of the trip. Darker means more new snow that day.</p>
+    <div class="trip-grid" role="img" aria-label="New snow on each day of the trip, in each of the last ${o.trips} winters">
+      <div class="trip-col trip-rows">${TRIP.days.map(d => `<span class="trip-${d.kind}">${tripDay(d.date)}</span>`).join('')}</div>
+      ${o.years.map(y => `<div class="trip-col${y === year ? ' on' : ''}" data-y="${y}">${TRIP.days.map((d, i) => `<i class="snow${snowClass(own.winters[y].gain[i])} trip-${d.kind}"></i>`).join('')}</div>`).join('')}
+    </div>
+    <div class="trip-years" aria-hidden="true"><span class="trip-rows"></span>${o.years.map(y => `<span>${y % 5 ? '' : y}</span>`).join('')}</div>
+    <ul class="elev-legend">${SNOW_CLASSES.map((c, k) => `<li><i class="trip-key snow${k}"></i>${c}</li>`).join('')}</ul>
+    <div class="trip-readout">${tripReadoutHtml(own, year)}</div>
+    ${STATION?.season ? '<div id="trip-season"></div>' : ''}
+    <h3>Same dates elsewhere</h3>
+    <div class="cmp-table-wrap"><table class="cmp-table trip-table">
+      <thead><tr><th></th>${others.map(c => (c.r.id === R.id ? `<th>${esc(c.r.short)}</th>` : `<th><a href="../${c.r.id}/${esc(location.search)}#trip">${esc(c.r.short)} ›</a></th>`)).join('')}</tr></thead>
+      <tbody>
+        ${row('Fresh snow day', x => x.fresh + '%')}
+        ${row('At least one', x => `${x.freshTrips} of ${x.trips}`)}
+        ${row('Big snow day', x => x.big + '%')}
+        ${row('Mostly sunny day', x => x.sunny + '%')}
+        ${row('Summit high', x => tripTemp(x.hi))}
+        ${row('Very windy day', x => x.windy + '%')}
+      </tbody></table></div>
+    <p class="sub trip-more">Shares of the ${SKI.length} ski days over the same ${o.trips} winters. “At least one” counts trips with a fresh snow day. Tap a name for that resort’s panel.</p>
+    <p class="source">These are counts of what happened on these dates from ${o.years[0]} to ${last(o.years)}, not a forecast. Snow is from the USDA’s <a href="${STATION.page}" target="_blank" rel="noopener">${esc(STATION.name)} snow station</a>, ${esc(STATION.where)}: a snowpack gauge at ${fmtFt(STATION.elev)}, not a count of what fell on the runs. A day’s new snow is the water its snowpack gained by the next morning. The classes are this site’s own: a dusting is ${tripWater(TRIP_RULES.dusting)} of water or more, fresh snow ${tripWater(TRIP_RULES.fresh)} or more (roughly ${m ? '5 to 10 cm' : '2 to 4"'} of snow), a big day ${tripWater(TRIP_RULES.big)} or more (roughly ${m ? '13 cm' : '5"'} of snow or more).</p>
+    <p class="source">Sun, temperature and wind are from <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>’s weather archive: a weather model’s picture of the area around the summit, not readings taken on the mountain. “Mostly sunny” is ${TRIP_RULES.sunny} hours of sunshine or more at the summit, “grey” under ${TRIP_RULES.grey}, “very windy” a gust of ${tripWind(TRIP_RULES.windy)} or more. Very windy does not mean the lifts were closed: no public record of wind holds exists. History saved ${tripDay(own.built, { month: 'short', day: 'numeric', year: 'numeric' })}.</p>`;
+}
+// What one winter's trip was like: shown under the grid for the column under the pointer
+function tripReadoutHtml(d, year) {
+  const w = d.winters[year], ski = SKI.map(i => TRIP.days[i].date);
+  const depth = w.depth[SKI[0]], gusts = SKI.map(i => w.gust[i]).filter(v => v != null);
+  return `<strong>${tripDay(ski[0])} to ${tripDay(last(ski))}, ${year}</strong>
+    <ul>${SKI.map((i, k) => `<li><i class="trip-key snow${snowClass(w.gain[i])}"></i>${tripDay(ski[k])}: ${(SNOW_CLASSES[snowClass(w.gain[i])] || 'No reading').toLowerCase()}${w.gain[i] >= TRIP_RULES.dusting ? ` (${tripWater(w.gain[i])} of water)` : ''}</li>`).join('')}</ul>
+    <span>Summit highs ${SKI.map(i => tripTemp(w.hi[i])).join(', ')}${gusts.length ? ` · top gust ${tripWind(Math.max(...gusts))}` : ''}</span>
+    <span>${depth == null ? 'Snow depth wasn’t measured at the station yet' : `${tripSnow(depth)} of snow on the ground at the station`}</span>
+    <span class="sub">Hover or tap a column for another winter.</span>`;
+}
+function wireTripGrid(root, d, view) {
+  const grid = root.querySelector('.trip-grid'), out = root.querySelector('.trip-readout');
+  const pick = e => {
+    // A finger that slides keeps reporting the column it first touched, so ask what is under it now
+    const col = document.elementFromPoint(e.clientX, e.clientY)?.closest('.trip-col[data-y]');
+    if (!col || +col.dataset.y === view.year) return;
+    view.year = +col.dataset.y;
+    grid.querySelector('.on')?.classList.remove('on');
+    col.classList.add('on');
+    out.innerHTML = tripReadoutHtml(d, view.year);
+  };
+  grid.addEventListener('pointermove', pick);
+  grid.addEventListener('pointerdown', pick);
+}
+// "This winter so far": the station's snowpack as a share of normal. Today's, where USDA's projections put
+// it on the first ski day, and where it stood that day last winter. `s` is the season feed (getSeason).
+// Last winter's figure comes from the saved history (the station's own reading for that morning): the
+// season feed's columns for past winters are not readings, but each winter replayed from today's snowpack.
+function tripSeasonHtml(s, d) {
+  const i = SKI[0], at = s.rows.findIndex(r => r.date === d.dates[i]), row = s.rows[at], now = s.rows[s.today];
+  const lastYear = last(Object.keys(d.winters)), was = d.winters[lastYear].water[i];
+  const pct = (v, normal) => (v != null && normal > 0 ? 100 * v / normal : null);
+  const today = pct(now.now, now.normal), prev = pct(was, d.normal[i]);
+  const [lo, mid, hi] = row && at > s.today ? [1, 3, 5].map(p => pct(row.proj[p], row.normal)) : [];
+  const ahead = lo != null && mid != null && hi != null;
+  const top = Math.max(150, Math.ceil(Math.max(today || 0, prev || 0, ahead ? hi : 0) / 50) * 50);
+  const X = v => +(8 + Math.min(v, top) / top * 304).toFixed(1), day = monthDay(d.dates[i]), r = Math.round;
+  let ticks = '';
+  for (let v = 0; v <= top; v += 50) ticks += `<text x="${X(v)}" y="40" class="axis" text-anchor="${v === 0 ? 'start' : v === top ? 'end' : 'middle'}">${v === 100 ? 'Normal' : v + '%'}</text>`;
+  const key = (cls, text) => `<li><i class="trip-k trip-k-${cls}"></i><span>${text}</span></li>`;
+  return `<h3>This winter so far</h3>
+    <p class="intro">Water held in the snowpack at the ${esc(STATION.name)} station, as a share of normal for the date.</p>
+    <svg viewBox="0 0 320 44" class="trip-bar" role="img" aria-label="This winter’s snowpack as a share of normal">
+      <rect x="8" y="11" width="304" height="12" rx="6" class="trip-track"/>
+      ${ahead ? `<rect x="${X(lo)}" y="11" width="${(X(hi) - X(lo)).toFixed(1)}" height="12" rx="3" class="trip-band"/><line x1="${X(mid)}" x2="${X(mid)}" y1="8" y2="26" class="trip-mid"/>` : ''}
+      <line x1="${X(100)}" x2="${X(100)}" y1="4" y2="30" class="trip-normal"/>
+      ${prev == null ? '' : `<rect x="${X(prev) - 4.5}" y="12.5" width="9" height="9" transform="rotate(45 ${X(prev)} 17)" class="trip-prev"/>`}
+      ${today == null ? '' : `<circle cx="${X(today)}" cy="17" r="5.5" class="trip-now"/>`}
+      ${ticks}
+    </svg>
+    <ul class="trip-keys">
+      ${today == null ? '' : key('now', `Today: ${r(today)}% of normal for ${monthDay(now.date)} (${tripWater(now.now)} of water)`)}
+      ${ahead ? key('band', `USDA’s projection for ${day}: ${r(lo)}% to ${r(hi)}% of normal, most likely about ${r(mid)}%`) : ''}
+      ${prev == null ? '' : key('prev', `Last winter on ${day}: ${r(prev)}% (${tripWater(was)})`)}
+    </ul>
+    <p class="source">Readings and projections from the USDA Natural Resources Conservation Service, refreshed daily: <a href="${esc(STATION.graph)}" target="_blank" rel="noopener">USDA’s own graph</a>. The projection starts from today’s snowpack and follows how each past winter went from this date; the band holds the middle 80% of them. Normal is the 1991–2020 median for the date${ahead ? ` (${tripWater(row.normal)} on ${day})` : ''}. The Weather panel has the whole season’s graph.</p>`;
+}
+
 (async function main() {
   const [data, VAIL, liftData] = await Promise.all([
     fetch(BASE + R.data).then(r => r.json()),
@@ -536,7 +787,8 @@ function wireSeason(root, s) {
   const liftsTo = name => ALL_LIFTS.filter(l => l.runs.top.includes(name));
 
   // ---------- Landing <-> map routing ----------
-  // #map shows the map (#map/<id> one of several); #run/<slug> shows the map with that run open (what share links point to)
+  // #map shows the map (#map/<id> one of several); #run/<slug> shows the map with that run open (what share links point to);
+  // #trip shows the map with "My trip" open (just the map where there is no trip to show)
   const BY_SLUG = Object.fromEntries(ALL.map(r => [slugOf(r.name), r.name]));
   const LIFT_BY_SLUG = Object.fromEntries(ALL_LIFTS.map(l => [slugOf(l.name), l.name]));
   let mapReady = false;
@@ -544,7 +796,8 @@ function wireSeason(root, s) {
     const runName = BY_SLUG[decodeURIComponent(location.hash.match(/^#run\/(.+)$/)?.[1] || '')];
     const liftName = LIFT_BY_SLUG[decodeURIComponent(location.hash.match(/^#lift\/(.+)$/)?.[1] || '')];
     const mapId = location.hash.match(/^#map\/(.+)$/)?.[1];
-    const showMap = location.hash === '#map' || !!MAP_BY_ID[mapId] || !!runName || !!liftName;
+    const trip = location.hash === '#trip';
+    const showMap = location.hash === '#map' || trip || !!MAP_BY_ID[mapId] || !!runName || !!liftName;
     $('landing').hidden = showMap;
     $('app').hidden = !showMap;
     document.body.style.overflow = showMap ? 'hidden' : '';
@@ -553,6 +806,7 @@ function wireSeason(root, s) {
     if (MAP_BY_ID[mapId]) switchMap(mapId);
     if (runName && selected !== runName) { showView({ type: 'run', name: runName }); flyToRun(runName); }
     if (liftName && selectedLift !== liftName) { showView({ type: 'lift', name: liftName }); flyToLift(liftName); }
+    if (trip && tripOn() && stack[stack.length - 1]?.type !== 'trip') showView({ type: 'trip' });
   }
   window.addEventListener('hashchange', route);
   // Keep the address bar pointing at what's on screen, without adding history entries
@@ -836,7 +1090,7 @@ function wireSeason(root, s) {
     document.querySelectorAll('.tool[data-open]').forEach(b => b.setAttribute('aria-current', b.dataset.open === view.type));
     highlightRun(view.type === 'run' ? view.name : null);
     highlightLift(view.type === 'lift' ? view.name : null);
-    setHash(view.type === 'run' ? '#run/' + slugOf(view.name) : view.type === 'lift' ? '#lift/' + slugOf(view.name) : mapHash());
+    setHash(view.type === 'run' ? '#run/' + slugOf(view.name) : view.type === 'lift' ? '#lift/' + slugOf(view.name) : view.type === 'trip' ? '#trip' : mapHash());
   }
   function back() {
     stack.pop();
@@ -861,6 +1115,44 @@ function wireSeason(root, s) {
   function openLift(name, { from } = {}) {
     if (from) { saveScroll(); showView({ type: 'lift', name }, { push: true }); flyToLift(name); }
     else showView({ type: 'lift', name });
+  }
+
+  // A part of a panel that waits on the USDA (Weather's snow station and season graph, My trip's snowpack):
+  // fills the element `id` of the view `type` from one of the USDA feeds (`name`), with `show` drawing the answer
+  const savedAt = at => new Date(at).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' });
+  function fillUsda(type, id, name, title, loading, get, show, link) {
+    if (!$(id)) return;
+    $(id).innerHTML = `<h3>${title}</h3><p class="intro ${id}-loading">${loading}</p>`;
+    const here = () => stack[stack.length - 1]?.type === type && $(id);
+    const again = () => { if (here()) fillUsda(type, id, name, title, loading, get, show, link); };
+    // If the USDA is taking its time, show the copy saved in this browser while still waiting
+    const slow = setTimeout(() => {
+      const saved = usdaSaved(name);
+      if (!saved || !here() || !$(id).querySelector('.intro')) return;
+      show($(id), saved.data);
+      $(id).querySelector('h3').insertAdjacentHTML('afterend', `<p class="empty wx-missed">Still waiting on the USDA. Meanwhile, this is the copy saved ${savedAt(saved.at)}.</p>`);
+    }, 4000);
+    // When the USDA didn't answer: say so (above the saved copy, if there is one), offer another try,
+    // and try by itself once the phone is back online or the page is looked at again
+    const missed = text => {
+      const note = document.createElement('p');
+      note.className = 'empty wx-missed';
+      note.innerHTML = `${text} <button type="button">Try again</button> or <a href="${link}" target="_blank" rel="noopener">open it on their site</a>.`;
+      note.querySelector('button').addEventListener('click', again);
+      $(id).querySelector('h3').after(note);
+      whenBack(id, again);
+    };
+    get().then(answer => {
+      clearTimeout(slow);
+      if (!here()) return;
+      show($(id), answer.data);
+      if (answer.saved) missed(`The USDA isn’t answering right now, so this is the copy saved ${savedAt(answer.at)}.`);
+    }, () => {
+      clearTimeout(slow);
+      if (!here()) return;
+      $(id).innerHTML = `<h3>${title}</h3>`;
+      missed('Couldn’t reach the USDA for this.');
+    });
   }
 
   const VIEWS = {
@@ -1036,41 +1328,7 @@ function wireSeason(root, s) {
       // The snow station loads on its own, so a slow or failed lookup never holds up the forecast
       // and so does USDA's season graph, under the forecast
       const station = STATION ? '<div id="wx-station"></div>' : '', season = STATION?.season ? '<div id="wx-season"></div>' : '';
-      const savedAt = at => new Date(at).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' });
-      const fillPart = (id, name, title, loading, get, show, link) => {
-        if (!$(id)) return;
-        $(id).innerHTML = `<h3>${title}</h3><p class="intro ${id}-loading">${loading}</p>`;
-        const here = () => showing() && $(id);
-        const again = () => { if (here()) fillPart(id, name, title, loading, get, show, link); };
-        // If the USDA is taking its time, show the copy saved in this browser while still waiting
-        const slow = setTimeout(() => {
-          const saved = usdaSaved(name);
-          if (!saved || !here() || !$(id).querySelector('.intro')) return;
-          show($(id), saved.data);
-          $(id).querySelector('h3').insertAdjacentHTML('afterend', `<p class="empty wx-missed">Still waiting on the USDA. Meanwhile, this is the copy saved ${savedAt(saved.at)}.</p>`);
-        }, 4000);
-        // When the USDA didn't answer: say so (above the saved copy, if there is one), offer another try,
-        // and try by itself once the phone is back online or the page is looked at again
-        const missed = text => {
-          const note = document.createElement('p');
-          note.className = 'empty wx-missed';
-          note.innerHTML = `${text} <button type="button">Try again</button> or <a href="${link}" target="_blank" rel="noopener">open it on their site</a>.`;
-          note.querySelector('button').addEventListener('click', again);
-          $(id).querySelector('h3').after(note);
-          whenBack(id, again);
-        };
-        get().then(answer => {
-          clearTimeout(slow);
-          if (!here()) return;
-          show($(id), answer.data);
-          if (answer.saved) missed(`The USDA isn’t answering right now, so this is the copy saved ${savedAt(answer.at)}.`);
-        }, () => {
-          clearTimeout(slow);
-          if (!here()) return;
-          $(id).innerHTML = `<h3>${title}</h3>`;
-          missed('Couldn’t reach the USDA for this.');
-        });
-      };
+      const fillPart = (...part) => fillUsda('weather', ...part);
       const fillStation = () => {
         fillPart('wx-station', 'station', 'Snow on the ground', `Loading the ${esc(STATION?.name)} snow station…`, getStation, (el, s) => { el.innerHTML = stationHtml(s); }, STATION?.page);
         fillPart('wx-season', 'season', 'Snowpack this winter', 'Loading the USDA’s season graph…', getSeason, (el, s) => { el.innerHTML = seasonHtml(s); wireSeason(el, s); }, esc(STATION?.graph));
@@ -1117,6 +1375,24 @@ function wireSeason(root, s) {
         body.innerHTML = `<h2>Mountain weather</h2><p class="empty">Couldn’t load the forecast. Check your connection and try again.</p>${station}${season}`;
         fillStation();
       });
+    },
+
+    trip(view) {
+      const showing = () => stack[stack.length - 1]?.type === 'trip';
+      if (!tripFiles) { // the saved history, loaded once
+        body.innerHTML = '<h2>My trip</h2><p class="intro">Loading what these dates have been like…</p>';
+        getTripData().then(() => { if (showing()) renderTop(); }, () => {
+          if (showing()) body.innerHTML = '<h2>My trip</h2><p class="empty">Couldn’t load the trip’s history. Check your connection and try again.</p>';
+        });
+        return;
+      }
+      view.year ||= Math.max(...Object.keys(tripFiles[R.id].winters)); // the winter in the readout: last winter to start with
+      // The forecast, once any of the days is within its reach: drawn again when it arrives
+      const wanted = tripFxWanted(), fx = wanted ? tripFxNow() : null, failed = Date.now() - tripFxFailed < 60e3;
+      body.innerHTML = tripHtml(tripFiles, fx, wanted && !fx ? (failed ? 'failed' : 'loading') : '', view.year);
+      wireTripGrid(body, tripFiles[R.id], view);
+      if (wanted && !fx && !failed) getTripForecast().catch(() => { tripFxFailed = Date.now(); }).then(() => { if (showing()) keepScroll(renderTop); });
+      fillUsda('trip', 'trip-season', 'season', 'This winter so far', `Loading the ${esc(STATION?.name)} station’s snowpack…`, getSeason, (el, s) => { el.innerHTML = tripSeasonHtml(s, tripFiles[R.id]); }, esc(STATION?.graph));
     },
 
     compare() {
@@ -1551,6 +1827,7 @@ function wireSeason(root, s) {
     if (t.dataset.share) return shareRun(t.dataset.share);
     if (t.dataset.shareLift) return shareLift(t.dataset.shareLift);
     if (t.dataset.lift) return openLift(t.dataset.lift, { from: view.type });
+    if (t.dataset.view) { saveScroll(); return showView({ type: t.dataset.view }, { push: true }); } // one panel pointing at another, with a way back
     if (t.dataset.vailOpen) {
       vailSearchFor = vailSearchFor === t.dataset.vailOpen ? null : t.dataset.vailOpen;
       keepScroll(() => VIEWS.run({ name: t.dataset.vailOpen }));
@@ -1687,6 +1964,26 @@ function wireSeason(root, s) {
     }).catch(() => {});
   }
   showWxChip();
+  // The countdown on the "My trip" button and on the front page's card, which also gets one headline from
+  // the history. Worked out again whenever the page is looked at again, so it is right the morning after.
+  function showTripChip() {
+    const tool = document.querySelector('.tool[data-open="trip"]'), card = $('trip-card');
+    if (!tool) return;
+    tool.hidden = card.hidden = !tripOn(); // the trip ended while the page was open
+    if (!tripOn()) return;
+    const st = tripStatus(), me = TRIP.resorts.find(r => r.id === R.id), dest = TRIP.resorts.find(r => r.id === TRIP.destination);
+    $('trip-chip').textContent = st.chip;
+    card.innerHTML = `<span class="trip-card-top">My trip · ${tripDay(TRIP.days[0].date)} to ${tripDay(last(TRIP.days).date)}</span>
+      <span class="trip-card-count"><strong>${st.big}</strong> ${st.label}</span>
+      <span class="trip-card-line"></span>`;
+    getTripData().then(all => {
+      const o = tripOdds(all[R.id]);
+      card.querySelector('.trip-card-line').textContent = `${R.id === TRIP.destination ? `${me.name} on these dates` : `These dates at ${me.short} instead of ${dest.short}`}: `
+        + `fresh snow on ${o.fresh}% of ski days and sun on ${o.sunny}%, over the last ${o.trips} winters.${tripFxWanted() ? ' The forecast now reaches your days.' : ''}`;
+    }).catch(() => {});
+  }
+  showTripChip();
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') showTripChip(); });
   // The USDA can take a few seconds, so ask early: the readings are usually in by the time Weather is opened
   setTimeout(warmUsda, 1500);
 

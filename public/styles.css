@@ -546,3 +546,99 @@ select {
   .map-switch button { padding: 7px 11px; font-size: 13px; }
   .panel-open .map-switch { left: 50%; }
 }
+
+/* ---------- My trip ---------- */
+/* New snow in four steps, light to dark in one color: none, a dusting, fresh snow, a big day */
+:root { --snow0: #e6ecf3; --snow1: #b3d1f4; --snow2: #4f97e6; --snow3: #0c3f8a; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --snow0: #243140; --snow1: #2b5183; --snow2: #3f8ae0; --snow3: #b7d8ff; }
+}
+:root[data-theme="dark"] { --snow0: #243140; --snow1: #2b5183; --snow2: #3f8ae0; --snow3: #b7d8ff; }
+.snow0 { background: var(--snow0); }
+.snow1 { background: var(--snow1); }
+.snow2 { background: var(--snow2); }
+.snow3 { background: var(--snow3); }
+.snow-1 { background: none; box-shadow: inset 0 0 0 1px var(--border); } /* no reading that day */
+/* On the toolbar button and the front page */
+.tool .badge { background: var(--accent-soft); color: var(--text); font-weight: 650; }
+.trip-card {
+  display: flex; flex-direction: column; gap: 3px; max-width: 620px; margin: -8px 0 24px; padding: 14px 16px;
+  border-radius: 14px; border: 1px solid rgba(255,255,255,.3); background: rgba(255,255,255,.12);
+  color: #fff; text-decoration: none; backdrop-filter: blur(6px); transition: transform .15s ease;
+}
+.trip-card:hover { transform: translateY(-2px); background: rgba(255,255,255,.18); }
+.trip-card-top { font-size: 13px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; opacity: .85; }
+.trip-card-count { font-size: 17px; }
+.trip-card-count strong { font-size: 30px; line-height: 1.1; letter-spacing: -.01em; margin-right: 2px; }
+.trip-card-line { font-size: 14px; line-height: 1.4; opacity: .9; }
+.trip-card-line:empty { display: none; }
+/* The panel: countdown, then the five days */
+.trip-alt { margin: 0 0 8px; padding: 10px 12px; border-radius: 10px; background: var(--accent-soft); font-size: 14px; }
+.trip-count { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; margin: 10px 0 12px; }
+.trip-count strong { font-size: 44px; font-weight: 750; line-height: 1; letter-spacing: -.02em; }
+.trip-count span { font-size: 16px; font-weight: 600; color: var(--muted); }
+.trip-days { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; }
+.trip-days li {
+  display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; padding: 8px 2px 9px;
+  border-radius: 10px; background: var(--bg); text-align: center;
+}
+.trip-days .trip-travel { background: none; box-shadow: inset 0 0 0 1px var(--border); }
+.trip-days .trip-today { box-shadow: inset 0 0 0 2px var(--accent); }
+.trip-days .trip-past { opacity: .55; }
+.trip-dow { font-size: 12px; font-weight: 600; color: var(--muted); }
+.trip-num { font-size: 20px; font-weight: 750; line-height: 1; }
+.trip-kind { margin: 3px 0 5px; padding: 1px 7px; border-radius: 999px; background: var(--text); color: var(--surface); font-size: 11px; font-weight: 650; }
+.trip-travel .trip-kind { background: none; color: var(--muted); box-shadow: inset 0 0 0 1px var(--border); }
+.trip-ic { font-size: 20px; line-height: 1.1; }
+.trip-main { font-size: 17px; font-weight: 750; line-height: 1.1; }
+.trip-sub { font-size: 11px; line-height: 1.2; color: var(--muted); }
+.trip-tag { display: inline-block; padding: 1px 5px; border-radius: 5px; background: var(--accent-soft); color: var(--text); font-size: 10px; font-weight: 650; line-height: 1.25; }
+.trip-days .trip-tag { margin-top: 3px; }
+.trip-strip-note { margin: 8px 0 0; font-size: 12px; line-height: 1.45; }
+.trip-fx li > span:nth-child(2) { text-align: center; }
+.trip-fx-more { grid-column: 1 / -1; margin-top: -4px; font-size: 12px; }
+.trip-live { width: 100%; margin-top: 10px; }
+/* The four odds */
+.sn-stats.trip-tiles { grid-template-columns: 1fr 1fr; gap: 8px; margin: 0; }
+.trip-tiles > div { padding: 10px 12px; border-radius: 10px; background: var(--bg); }
+.trip-tiles .sub { font-size: 12px; line-height: 1.35; }
+.trip-more { margin: 8px 0 0; font-size: 12px; line-height: 1.45; }
+/* Every winter's trip: a column per winter, a row per day */
+.trip-grid { display: flex; gap: 2px; touch-action: pan-y; cursor: crosshair; }
+.trip-col { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 2px 0; border-radius: 3px; }
+.trip-col i { display: block; height: 18px; border-radius: 2px; }
+.trip-col.on { box-shadow: 0 0 0 2px var(--text); }
+.trip-rows { flex: none; width: 40px; }
+.trip-col.trip-rows span { height: 18px; font-size: 11px; line-height: 18px; color: var(--muted); white-space: nowrap; }
+/* Travel days sit a little apart from the ski days */
+.trip-col .trip-travel:first-child { margin-bottom: 5px; }
+.trip-col .trip-travel:last-child { margin-top: 5px; }
+.trip-years { display: flex; gap: 2px; margin-top: 3px; font-size: 10px; color: var(--muted); }
+.trip-years span { flex: 1; min-width: 0; white-space: nowrap; }
+.trip-key { display: inline-block; flex: none; width: 12px; height: 12px; border-radius: 3px; }
+.trip-readout { display: flex; flex-direction: column; gap: 3px; margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: var(--bg); font-size: 13px; }
+.trip-readout strong { font-size: 14px; }
+.trip-readout ul { list-style: none; margin: 2px 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
+.trip-readout li { display: flex; align-items: center; gap: 6px; }
+.trip-readout .sub { font-size: 11px; }
+/* This winter so far: the snowpack as a share of normal */
+.trip-season-loading { min-height: 150px; }
+.trip-bar { display: block; width: 100%; height: auto; }
+.trip-bar .axis { font-size: 9px; fill: var(--muted); }
+.trip-track { fill: var(--bg); }
+.trip-band { fill: var(--snowy); opacity: .4; }
+.trip-mid { stroke: var(--snowy); stroke-width: 2.5; stroke-linecap: round; }
+.trip-normal { stroke: var(--muted); stroke-width: 1.2; stroke-dasharray: 3 2; }
+.trip-now { fill: var(--text); stroke: var(--surface); stroke-width: 2; }
+.trip-prev { fill: var(--surface); stroke: var(--text); stroke-width: 1.8; }
+.trip-keys { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 5px; font-size: 13px; line-height: 1.35; }
+.trip-keys li { display: flex; align-items: flex-start; gap: 8px; }
+.trip-k { flex: none; width: 14px; height: 14px; margin-top: 2px; }
+.trip-k-now { border-radius: 50%; background: var(--text); transform: scale(.8); }
+.trip-k-prev { border: 2px solid var(--text); transform: rotate(45deg) scale(.7); }
+.trip-k-band { height: 8px; margin-top: 5px; border-radius: 2px; background: color-mix(in srgb, var(--snowy) 40%, transparent); border-left: 3px solid var(--snowy); }
+/* Same dates elsewhere */
+.trip-table th, .trip-table td { padding: 7px 6px; }
+.trip-table thead th { white-space: nowrap; }
+.trip-table a { color: var(--accent); text-decoration: none; }
+.trip-table .trip-here { font-weight: 750; }

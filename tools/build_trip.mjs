@@ -9,7 +9,7 @@
 //     values, the same figures the Weather panel shows. "New snow that day" is the water the snowpack
 //     gained: the next morning's water content minus that morning's. It can come out below zero when the
 //     snowpack settles or melts. Snow depth is only measured from the 2000s on (2006 at Copper Mountain,
-//     2008 at Rabbit Ears), so earlier winters have none.
+//     2007 at Rabbit Ears), so earlier winters have none.
 //   - Sun, temperature and wind: Open-Meteo's weather archive (a model's reconstruction of past weather,
 //     not readings taken on the mountain) for the resort's two forecast spots, base and summit
 //     (weather.spots). One small request per winter.
