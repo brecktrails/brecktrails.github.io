@@ -1,14 +1,18 @@
-# Trail Explorer (Breckenridge, Zermatt / Cervinia and Pila)
+# Trail Explorer (Breckenridge, Copper Mountain, Steamboat, Zermatt / Cervinia and Pila)
 
 **Live site: https://brecktrails.github.io**
 
-Interactive versions of official ski trail maps for planning a trip. The home page lets you pick a resort: **Breckenridge, Colorado** (`/breck/`), **Zermatt / Cervinia** (`/zermatt/`, which also covers Valtournenche) or **Pila**, above Aosta in Italy (`/pila/`). All run the same app. Tap any run on the official map to see its length, vertical drop, steepness and elevation profile (from [OpenSkiMap](https://openskimap.org)), and jump to YouTube videos of it. Tap a lift's line (or, at Breckenridge, its name; at Pila, its letter) to see what kind of lift it is, seats and capacity, whether it is a high-speed detachable, ride time, vertical rise, a short description, a photo where a freely licensed one exists, and the runs you can reach from the top. Tools for first-time visitors: run suggestions by level, a filterable list of all runs, a guide to the five peaks, side-by-side run comparison, a "Compared to Vail" view on every run (stats and commentary against a signature Vail run), difficulty highlighting, live mountain weather (from [Open-Meteo](https://open-meteo.com)), snow measured on the ground at Breckenridge's nearest snow station (the USDA's [Copper Mountain SNOTEL](https://wcc.sc.egov.usda.gov/nwcc/site?sitenum=415)) and tips.
+Interactive versions of official ski trail maps for planning a trip. The home page lets you pick a resort: **Breckenridge, Colorado** (`/breck/`), **Copper Mountain, Colorado** (`/copper/`), **Steamboat, Colorado** (`/steamboat/`), **Zermatt / Cervinia** (`/zermatt/`, which also covers Valtournenche) or **Pila**, above Aosta in Italy (`/pila/`). All run the same app. Tap any run on the official map to see its length, vertical drop, steepness and elevation profile (from [OpenSkiMap](https://openskimap.org)), and jump to YouTube videos of it. Tap a lift's line (or, at Breckenridge, its name; at Pila, its letter) to see what kind of lift it is, seats and capacity, whether it is a high-speed detachable, ride time, vertical rise, a short description, a photo where a freely licensed one exists, and the runs you can reach from the top. Tools for first-time visitors: run suggestions by level, a filterable list of all runs, a guide to the five peaks, side-by-side run comparison, a "Compared to Vail" view on every run (stats and commentary against a signature Vail run), difficulty highlighting, live mountain weather (from [Open-Meteo](https://open-meteo.com)), snow measured on the ground at the nearest USDA snow station for the Colorado resorts (the [Copper Mountain SNOTEL](https://wcc.sc.egov.usda.gov/nwcc/site?sitenum=415) for Breckenridge and Copper, [Rabbit Ears](https://wcc.sc.egov.usda.gov/nwcc/site?sitenum=709) for Steamboat) and tips.
 
 Zermatt / Cervinia differs where the mountain does: pistes are numbered rather than named on the map, ratings are European (blue, red, black, and yellow off-piste itineraries, read from the color printed on the map), and measurements default to meters (a button switches between meters and feet at any resort).
 
 Pila works like Zermatt / Cervinia, with three differences. Its map has no yellow itineraries, so there are only blue, red and black. The discs marked R on its map are connecting pistes (raccordi), which the map does not name: each is listed as "Raccordo" with the two pistes it joins. And the map has no sectors, so the six used here are this site's own grouping, by the lift that serves each piste.
 
-Unofficial planning tool, not affiliated with any ski resort. Trail maps © Breckenridge Ski Resort, Zermatt Bergbahnen AG and Pila S.p.A. Run data © OpenStreetMap contributors via OpenSkiMap.
+Copper Mountain publishes three trail maps: the main one, and close-ups of Copper Bowl and Spaulding Bowl, which the main map only sketches. Copper's page opens on a tile for each, and buttons over the map switch between them. Everything else is shared: search, the run list, suggestions, areas and lifts cover all three maps at once, and opening a run that isn't on the map in front of you switches to the map it is on. A run printed on two maps says so in its panel, with a button for each. Tapping a "see inset" box on the main map opens that close-up.
+
+Steamboat's map is a picture rather than a PDF, so nothing on it can be read by a program: the place of every run name and lift was read off it by eye (`tools/steamboat_labels.json`).
+
+Unofficial planning tool, not affiliated with any ski resort. Trail maps © Breckenridge Ski Resort, Copper Mountain Resort, Steamboat Ski & Resort, Zermatt Bergbahnen AG and Pila S.p.A. Run data © OpenStreetMap contributors via OpenSkiMap.
 
 ## What's where
 
@@ -16,16 +20,18 @@ Unofficial planning tool, not affiliated with any ski resort. Trail maps © Brec
 |---|---|
 | `public/` | The website itself: everything that gets hosted |
 | `public/index.html` | Home page: pick a resort |
-| `public/breck/`, `public/zermatt/`, `public/pila/` | One small page per resort; each loads its settings and the shared app |
+| `public/breck/`, `public/copper/`, `public/steamboat/`, `public/zermatt/`, `public/pila/` | One small page per resort; each loads its settings and the shared app |
 | `public/resorts/<resort>.js` | Everything specific to a resort: wording, peaks or sectors, tips, weather spots, map files, units |
 | `public/app.js` | The app itself, shared by every resort: page layout, map, tappable runs, panels, suggestions, search |
 | `public/styles.css` | Look and layout, including the phone layout |
 | `public/runstats.js` | Looks runs up on OpenSkiMap and works out their stats; shared by the app (live) and the build tools (saved copy) |
-| `public/data/breck.json`, `zermatt.json`, `pila.json` | Run label positions on the map + a saved copy of OpenSkiMap details per run |
-| `public/data/breck-lifts.json`, `zermatt-lifts.json`, `pila-lifts.json` | Lifts: where each one's line is on the map, its details, photo credit and the runs from its top (built by `tools/build_lifts.mjs`) |
-| `tools/lifts/<resort>.mjs` | The hand-written part of the lift data: descriptions, year opened, which photo, and for Zermatt and Pila where each lift's line is |
+| `public/data/breck.json`, `copper.json`, `steamboat.json`, `zermatt.json`, `pila.json` | Run label positions on the map + a saved copy of OpenSkiMap details per run |
+| `public/data/breck-lifts.json`, `copper-lifts.json`, `steamboat-lifts.json`, `zermatt-lifts.json`, `pila-lifts.json` | Lifts: where each one's line is on the map, its details, photo credit and the runs from its top (built by `tools/build_lifts.mjs`) |
+| `tools/lifts/<resort>.mjs` | The hand-written part of the lift data: descriptions, year opened, which photo, and where each lift's line is (a point on it for Zermatt and Pila, the whole line for Copper; Steamboat's are in `tools/steamboat_labels.json`) |
 | `public/data/vail.json` | Vail runs for the "Compared to Vail" section |
-| `public/maps/` | Zermatt / Cervinia and Pila map images (built by `tools/build_zermatt.mjs` and `tools/build_pila.mjs`) |
+| `public/maps/` | Copper, Steamboat, Zermatt / Cervinia and Pila map images (built by each resort's `tools/build_<resort>.mjs`) |
+| `tools/outline_labels.mjs` | Finds run names that a PDF draws as letter shapes instead of text (Copper), and turns a line along a name into the shape the app makes tappable |
+| `tools/steamboat_labels.json` | Where every run name and lift is on Steamboat's map picture, read off it by eye |
 | `public/icons/`, `manifest.webmanifest`, `sw.js` | Logo, browser tab and home-screen icons, and what lets the site install as an app |
 | `public/run/<run>/`, `og-image.jpg` | Share-link pages and preview-card images, one per run (built by `tools/make-share-pages.html`) |
 | `public/trailmap*.jpg` | The Breckenridge trail map rendered from the official PDF (with the sponsor/ad panes removed) |
@@ -52,19 +58,19 @@ Opening a run looks it up on OpenSkiMap there and then, so its stats, elevation 
 
 The data files hold a saved copy of every run. It is what lists, search, suggestions and comparisons start from, what shows for a moment while a lookup is in flight, and what shows with no signal (labeled with the date it was saved). Runs someone has opened are remembered in their browser, so lists catch up as they go.
 
-- Breckenridge and Vail runs are found by name, so they keep working when OpenSkiMap changes its IDs.
+- Breckenridge, Copper, Steamboat and Vail runs are found by name, so they keep working when OpenSkiMap changes its IDs. Where OpenSkiMap spells a name differently from the trail map, or keeps a run in parts ("Rainbow Upper", "Rainbow Lower"), the build tool's `OSM_NAMES` table says what to look for, and the parts are added together.
 - Zermatt and Pila pistes are matched by number when the data is built, and looked up live by the OpenSkiMap IDs saved then. If a piste is re-edited and its ID changes, it shows the saved copy until the data is rebuilt.
 - A long piste is often drawn on OpenSkiMap as several pieces. They count as one line where one piece ends within 40 m of where the next starts; pieces that don't join are left out, and the run's panel says so. Pila uses 60 m (`joinGap` in `public/resorts/pila.js`), because the two halves of Couis 1 stop 45 m apart. Lengths here are often shorter than the ones printed on a resort's own map, which tend to measure all the way down to the lift.
 
-To refresh the saved copies: `node tools/build_breck.mjs`, `node tools/build_vail.mjs`, `node tools/build_zermatt.mjs --no-images` and `node tools/build_pila.mjs --no-images` (the last two need the setup under Zermatt below, and a fresh `--bulk` or `--fetch` download to pick up changes).
+To refresh the saved copies: `node tools/build_breck.mjs`, `node tools/build_vail.mjs`, `node tools/build_copper.mjs --no-images`, `node tools/build_steamboat.mjs --no-images`, `node tools/build_zermatt.mjs --no-images` and `node tools/build_pila.mjs --no-images` (all but the first two need the setup under Zermatt below, and a fresh `--bulk` or `--fetch` download to pick up changes).
 
 ## Where lift details come from
 
-`node tools/build_lifts.mjs breck`, `node tools/build_lifts.mjs zermatt` and `node tools/build_lifts.mjs pila` write the lift files (same one-time setup and PDFs as Zermatt below; add `--fetch` to download OpenSkiMap's current lift list, about 70 MB, read once and not kept).
+`node tools/build_lifts.mjs <resort>` (`breck`, `copper`, `steamboat`, `zermatt` or `pila`) writes a resort's lift file (same one-time setup and PDFs as Zermatt below; add `--fetch` to download OpenSkiMap's current lift list, about 70 MB, read once and not kept).
 
-- **The line on the map** is read out of the trail map PDF, where lift lines are drawn in one color and width. Breckenridge prints each lift's name along its line, which says whose line it is. Zermatt prints no lift names, so `tools/lifts/zermatt.mjs` gives a point on each lift's line; the tool lists any line no lift has claimed. Pila's file does the same, and its lifts can also be tapped by the letter in a hexagon that the map gives each one.
+- **The line on the map** is read out of the trail map PDF, where lift lines are drawn in one color and width. Breckenridge prints each lift's name along its line, which says whose line it is. Zermatt prints no lift names, so `tools/lifts/zermatt.mjs` gives a point on each lift's line; the tool lists any line no lift has claimed. Pila's file does the same, and its lifts can also be tapped by the letter in a hexagon that the map gives each one. Copper's and Steamboat's lifts are placed by hand, line and name, because neither map has lift lines a program can pick out; Copper's are given once for each of its three maps the lift is on.
 - **Type, seats, capacity, ride time, length and elevations** are OpenSkiMap's. Breckenridge's seats and vertical rise come from the "Lift stats" table printed on its map; Pila's seats, elevations and ride times come from the lift table on its map.
-- **Year built, builder, and any capacity or ride time OpenSkiMap lacks** are in `tools/lifts/reference.mjs`, collected by hand from skiresort.info's lift pages. The few ride times nobody publishes are worked out from the lift's length and a typical line speed, and the panel marks them "estimate".
+- **Year built, builder, and any capacity or ride time OpenSkiMap lacks** are in `tools/lifts/reference.mjs`, collected by hand from skiresort.info's lift pages. Copper and Steamboat have no entries there yet, so their lifts show no year or builder, and no photos have been picked for them. The few ride times nobody publishes are worked out from the lift's length and a typical line speed, and the panel marks them "estimate".
 - **Descriptions** are written by hand in `tools/lifts/<resort>.mjs`.
 - **Photos** are shown straight from Wikimedia Commons, or from Creative Commons photos on Flickr, with author and license under each. Only freely licensed photos are used, so only lifts that have one get a photo; every lift has a "Find photos" button that opens an image search instead.
 - **Runs from the top** are worked out from where runs start on OpenSkiMap: runs that begin by a top station, then runs that branch off those on the way down, staying between the lift's bottom and top. It is a guide, not a route planner.
@@ -73,13 +79,13 @@ Unlike runs, lifts are not looked up live: the panel shows the saved copy and it
 
 ## Where the snow station comes from
 
-The Weather panel's "Snow on the ground" section at Breckenridge is read live from the USDA Natural Resources Conservation Service's snow and water data service ([wcc.nrcs.usda.gov](https://www.wcc.nrcs.usda.gov/); free, no account) for the Copper Mountain SNOTEL station, a snowpack gauge at 10,500 ft across the Tenmile Range from the resort. It shows the latest snow depth and its change over 24 hours, the water held in the snowpack against the 1991 to 2020 median for the date, the temperature at the station, and the depth at the start of each of the last seven days (the same start-of-day figures NRCS's own reports show).
+The Weather panel's "Snow on the ground" section at Breckenridge (and at Copper and Steamboat, each from its own station) is read live from the USDA Natural Resources Conservation Service's snow and water data service ([wcc.nrcs.usda.gov](https://www.wcc.nrcs.usda.gov/); free, no account) for the Copper Mountain SNOTEL station, a snowpack gauge at 10,500 ft across the Tenmile Range from the resort. It shows the latest snow depth and its change over 24 hours, the water held in the snowpack against the 1991 to 2020 median for the date, the temperature at the station, and the depth at the start of each of the last seven days (the same start-of-day figures NRCS's own reports show).
 
 Below the forecast, "Snowpack this winter" is the USDA's own [snow water equivalent projection graph](https://www.wcc.nrcs.usda.gov/ftpref/support/states/CO/products/#state=co&element=wteq&stationBasin=415:CO:SNTL) for the station, redrawn to fit a phone. It reads the data file behind that graph, which the USDA rebuilds every day, each time the panel opens: this winter's snowpack day by day, the normal, the range of past winters, and the USDA's projections for the rest of the season (where the snowpack would go from today if the winter went on like each past one). Nothing is saved in this project.
 
 The USDA's servers are slower and less steady than the forecast's, and phones on the mountain drop connections, so both USDA lookups are built to hold up: they start as soon as the page loads rather than when Weather is opened, give up on a connection that stalls for 10 seconds, and try three times. The last good answer is kept in the visitor's browser; if the USDA still hasn't answered after a few seconds, or can't be reached at all, that copy is shown with the time it was saved (readings for up to a day, the graph for up to a week), along with a "Try again" link. The app also tries again by itself when the phone comes back online or the page is looked at again.
 
-The station is set under `weather.station` in `public/resorts/breck.js`. A resort without one has no such section (Zermatt: SNOTEL only covers the western United States).
+The station is set under `weather.station` in the resort's file in `public/resorts/`. Copper uses the same Copper Mountain station, which stands on its own slopes. Steamboat uses Rabbit Ears, on the pass about 6 miles south of the ski area at 9,400 ft, close to the height of the middle of the mountain. A resort without a station has no such section (Zermatt and Pila: SNOTEL only covers the western United States).
 
 ## Rebuilding the map and data
 
@@ -93,6 +99,23 @@ Only needed for a new season's trail map.
    `renderMap(3, 'public/trailmap.jpg', 0.82)` and `renderMap(1.6, 'public/trailmap-small.jpg', 0.8)`.
 
 Map cleanup (cropping and removed panes) is configured at the top of `tools/extract.html`.
+
+### Copper Mountain
+
+1. Download the three trail map PDFs from [coppercolorado.com](https://www.coppercolorado.com/the-mountain/trail-area-maps/winter-trail-map/) and save them as `pdf_download/copper_front_map.pdf` (the main map), `copper_bowl_map.pdf` and `copper_spaulding_map.pdf`.
+2. Same one-time setup as Zermatt (step 3 below).
+3. Run `node tools/build_copper.mjs --fetch`, which reads OpenSkiMap's runs.geojson straight from their site and keeps only Copper's runs. Later runs can leave `--fetch` out.
+4. Run `node tools/build_lifts.mjs copper`.
+
+Copper draws its run names as letter shapes, not text, so the tool finds each name by shape (`tools/outline_labels.mjs`) and a table at the top of `tools/build_copper.mjs` says what each one reads. The tool reports any lettering nobody named and any name it could not find, and draws what it found over each map in `tools/out/copper_check_<map>.jpg`. Also written by hand there: the "see inset" boxes that link the main map to the close-ups, and names OpenSkiMap spells differently. Lift lines and name plates are in `tools/lifts/copper.mjs`, as points read off those check pictures. A fourth map would be one more entry in `MAPS` in the tool and in `maps` in `public/resorts/copper.js`.
+
+### Steamboat
+
+1. Download the trail map picture from steamboat.com (the "Winter Trail Map" on its trail maps page) and save it as `pdf_download/steamboat_map.jpg`.
+2. One-time setup: `npm i --no-save pdfjs-dist@4.10.38 @napi-rs/canvas@0.1.100`
+3. Run `node tools/build_steamboat.mjs --fetch` (later runs can leave `--fetch` out), then `node tools/build_lifts.mjs steamboat`.
+
+The positions in `tools/steamboat_labels.json` are in the picture's pixels (2400 × 1682): for each run name, a line along the middle of its lettering and the height of its capitals; for each lift, its line and where its name is. For a new season's map, open `tools/out/steamboat_check.jpg`, which the tool draws from that file, and fix whatever no longer sits on its name. Which area a run belongs to is decided by where its name is (`areaOf` in the tool), and names OpenSkiMap spells differently are in `OSM_NAMES`.
 
 ### Zermatt / Cervinia
 
@@ -114,4 +137,4 @@ The tool prints each piste's length on OpenSkiMap next to the length printed on 
 
 ## Adding another resort
 
-Add `public/resorts/<id>.js` (copy an existing one), a `public/<id>/index.html` page (copy an existing one and change the names), its data file and map images, and a button on the home page.
+Add `public/resorts/<id>.js` (copy an existing one), a `public/<id>/index.html` page (copy an existing one and change the names), its data file and map images, and a button on the home page. A resort whose runs should be looked up live by name also needs an entry in `AREAS` in `public/runstats.js`. For a resort with more than one map, copy Copper: `maps` in the resort's file, and in its data file a `map` on each label and the size of each map under `maps`.

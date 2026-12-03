@@ -1,6 +1,6 @@
 // Trail explorer: a resort's official trail map with tappable run names, plus tools for first-time visitors.
-// One copy of this file serves every resort. Each resort has a page (breck/, zermatt/, pila/) that loads its
-// settings from resorts/<id>.js into window.RESORT, then this file. A resort's data file holds:
+// One copy of this file serves every resort. Each resort has a page (breck/, zermatt/, pila/, copper/,
+// steamboat/) that loads its settings from resorts/<id>.js into window.RESORT, then this file. A resort's data file holds:
 //   labels: where each run name or number is printed on the map (PDF points, origin top-left)
 //   runs:   OpenSkiMap details for each run that could be matched, as of the day the file was built.
 //           Opening a run looks it up on OpenSkiMap again (see "Live data"), so this copy is only what
@@ -89,20 +89,32 @@ const AREAS = R.areas.map(a => ({ ...a, id: String(a.id) }));
 const areaName = id => AREAS.find(a => a.id === id)?.name || '';
 const T = R.text; // the resort's own wording: "Peaks" or "Sectors", and so on
 
+// ---------- Trail maps ----------
+// Most resorts have one map (R.map). Copper has three: its main map and close-ups of its two bowls, listed
+// in R.maps. Search, lists, suggestions and the rest cover the runs of all of them, and opening a run
+// switches to a map that shows it. In the data file each label then says which map it is printed on.
+const MAP_LIST = R.maps || [{ id: 'main', ...R.map }];
+if (R.maps) document.body.classList.add('multi-map');
+
 // ---------- Page ----------
 // The page itself is the same for every resort, so it is built here and filled in from the resort's settings.
 document.body.innerHTML = `
   <section id="landing" class="landing">
-    <div class="landing-bg" aria-hidden="true" style="background-image:url('${BASE + R.map.small}')"></div>
+    <div class="landing-bg" aria-hidden="true" style="background-image:url('${BASE + MAP_LIST[0].small}')"></div>
     <div class="landing-inner">
       <a class="all-resorts" href="${BASE}">‹ All resorts</a>
       <img class="landing-logo" src="${BASE}icons/logo.svg" alt="" width="72" height="72">
       <p class="eyebrow">${R.eyebrow} · <span id="run-count"></span> runs</p>
       <h1>${R.title}</h1>
       <p class="lead">${R.lead}</p>
+      ${R.maps ? `<ul class="resorts map-tiles">${R.maps.map(m => `<li><a class="resort" href="#map/${m.id}" style="--photo:url('${m.small}')">
+          <strong>${m.name}</strong>
+          <span class="what">${m.blurb}</span>
+          <span class="go">Open map
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" d="M5 12h14M13 6l6 6-6 6"/></svg></span></a></li>`).join('')}</ul>` : ''}
       <div class="cta-row">
-        <a class="cta" href="#map">Open Trail Map
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+        ${R.maps ? '' : `<a class="cta" href="#map">Open Trail Map
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" d="M5 12h14M13 6l6 6-6 6"/></svg></a>`}
         <button id="install" class="cta-secondary" hidden>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M12 3v12m0 0-5-5m5 5 5-5M5 21h14"/></svg>
           Add to home screen</button>
@@ -125,7 +137,7 @@ document.body.innerHTML = `
           <input id="search" type="search" placeholder="${T.search}" autocomplete="off" aria-label="Find a run or lift">
           <ul id="results" class="results" role="listbox" hidden></ul>
         </div>
-        <a class="official" id="official-link" href="${R.map.official}" target="_blank" rel="noopener">Official map ↗</a>
+        <a class="official" id="official-link" href="${MAP_LIST[0].official || R.map.official}" target="_blank" rel="noopener">Official map ↗</a>
       </div>
       <nav class="toolbar" aria-label="Tools">
         <button class="tool" data-open="suggest">
@@ -159,6 +171,7 @@ document.body.innerHTML = `
 
     <div class="map-wrap">
       <div id="map" aria-label="${R.name} trail map"></div>
+      ${R.maps ? `<div id="map-switch" class="map-switch" role="group" aria-label="Trail maps">${R.maps.map(m => `<button data-map="${m.id}" aria-pressed="false">${m.short || m.name}</button>`).join('')}</div>` : ''}
       <div id="hovercard" class="hovercard" hidden></div>
     </div>
 
@@ -451,7 +464,14 @@ function wireSeason(root, s) {
     // Signature Vail runs for the "Compared to Vail" section (built by tools/build_vail.mjs); optional
     fetch(BASE + 'data/vail.json').then(r => r.json()).then(d => d.runs).catch(() => ({})),
   ]).then(([d, lifts, vail]) => [d, vail, lifts]);
-  const { width: W, height: H, labels, runs } = data;
+  const { labels, runs } = data;
+  // Every map has its own stretch of the one Leaflet canvas (ox: how far along), far enough from the next
+  // that two are never on screen together. Sizes are in the data file: per map, or one for the whole file.
+  const MAPS = MAP_LIST.map((m, i) => ({ ...m, W: (data.maps?.[m.id] || data).width, H: (data.maps?.[m.id] || data).height, ox: i * 20000 }));
+  const MAP_BY_ID = Object.fromEntries(MAPS.map(m => [m.id, m]));
+  const mapOf = o => MAP_BY_ID[o.map] || MAPS[0]; // the map a label is printed on
+  let cur = MAPS[0]; // the map on screen
+  const mapHash = () => (cur === MAPS[0] ? '#map' : '#map/' + cur.id);
   const builtText = data.built ? new Date(data.built + 'T12:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : 'earlier';
 
   // One entry per run name (a name can be printed in several places on the map)
@@ -516,19 +536,21 @@ function wireSeason(root, s) {
   const liftsTo = name => ALL_LIFTS.filter(l => l.runs.top.includes(name));
 
   // ---------- Landing <-> map routing ----------
-  // #map shows the map; #run/<slug> shows the map with that run open (what share links point to)
+  // #map shows the map (#map/<id> one of several); #run/<slug> shows the map with that run open (what share links point to)
   const BY_SLUG = Object.fromEntries(ALL.map(r => [slugOf(r.name), r.name]));
   const LIFT_BY_SLUG = Object.fromEntries(ALL_LIFTS.map(l => [slugOf(l.name), l.name]));
   let mapReady = false;
   function route() {
     const runName = BY_SLUG[decodeURIComponent(location.hash.match(/^#run\/(.+)$/)?.[1] || '')];
     const liftName = LIFT_BY_SLUG[decodeURIComponent(location.hash.match(/^#lift\/(.+)$/)?.[1] || '')];
-    const showMap = location.hash === '#map' || !!runName || !!liftName;
+    const mapId = location.hash.match(/^#map\/(.+)$/)?.[1];
+    const showMap = location.hash === '#map' || !!MAP_BY_ID[mapId] || !!runName || !!liftName;
     $('landing').hidden = showMap;
     $('app').hidden = !showMap;
     document.body.style.overflow = showMap ? 'hidden' : '';
     if (showMap && !mapReady) { initMap(); mapReady = true; }
     else if (showMap) map.invalidateSize();
+    if (MAP_BY_ID[mapId]) switchMap(mapId);
     if (runName && selected !== runName) { showView({ type: 'run', name: runName }); flyToRun(runName); }
     if (liftName && selectedLift !== liftName) { showView({ type: 'lift', name: liftName }); flyToLift(liftName); }
   }
@@ -538,7 +560,7 @@ function wireSeason(root, s) {
 
   // ---------- Map ----------
   let map;
-  const ll = (x, y) => [-y, x]; // PDF point -> Leaflet lat/lng (CRS.Simple, y flipped)
+  const ll = (x, y, ox = 0) => [-y, x + ox]; // PDF point -> Leaflet lat/lng (CRS.Simple, y flipped); ox: the map's place on the canvas
   const hotspots = {}; // run name -> polygons
   const liftSpots = {}; // lift name -> { lines: the lift's line on the map, boxes: its name where the map prints it }
   const LIFT_IDLE = { stroke: true, opacity: 0, weight: 10, fill: false };
@@ -561,24 +583,25 @@ function wireSeason(root, s) {
 
   // A rotated box around a line of text. (x, y) is the left end of the baseline.
   // `lead` extends the box to the left to cover the difficulty symbol printed before the name.
-  function textBox(x, y, w, h, rotDeg, pad = 2, lead = 0) {
+  function textBox(x, y, w, h, rotDeg, pad = 2, lead = 0, ox = 0) {
     const r = rotDeg * Math.PI / 180;
     const d = [Math.cos(r), -Math.sin(r)], u = [-Math.sin(r), -Math.cos(r)];
-    const pt = (a, b) => ll(x + a * d[0] + b * u[0], y + a * d[1] + b * u[1]);
+    const pt = (a, b) => ll(x + a * d[0] + b * u[0], y + a * d[1] + b * u[1], ox);
     const left = -pad - lead;
     return [pt(left, -0.3 * h - pad), pt(w + pad, -0.3 * h - pad), pt(w + pad, h + pad), pt(left, h + pad)];
   }
   function labelShapes(l) {
+    const ox = mapOf(l).ox;
     if (l.pts) { // curved label stored letter by letter: one small box per letter
       return l.pts.map((p, i) => {
         const q = l.pts[i + 1] || [p[0] + (p[0] - l.pts[i - 1][0]), p[1] + (p[1] - l.pts[i - 1][1])];
         const rot = -Math.atan2(q[1] - p[1], q[0] - p[0]) * 180 / Math.PI;
-        return textBox(p[0], p[1], Math.hypot(q[0] - p[0], q[1] - p[1]), l.h, rot, 1.5);
+        return textBox(p[0], p[1], Math.hypot(q[0] - p[0], q[1] - p[1]), l.h, rot, 1.5, 0, ox);
       });
     }
     // Breck prints a difficulty symbol before each name; a resort's data can say otherwise with lead/pad
-    const boxes = [textBox(l.x, l.y, l.w, l.h, l.rot, l.pad ?? 2, l.lead ?? (l.lines === 1 ? l.h * 1.2 : 0))];
-    if (l.lines === 2) boxes.push(textBox(l.x2, l.y2, l.w2, l.h, l.rot));
+    const boxes = [textBox(l.x, l.y, l.w, l.h, l.rot, l.pad ?? 2, l.lead ?? (l.lines === 1 ? l.h * 1.2 : 0), ox)];
+    if (l.lines === 2) boxes.push(textBox(l.x2, l.y2, l.w2, l.h, l.rot, 2, 0, ox));
     return boxes;
   }
 
@@ -586,33 +609,26 @@ function wireSeason(root, s) {
     map = L.map('map', {
       crs: L.CRS.Simple, minZoom: -3, maxZoom: 2.5, zoomSnap: 0.25, zoomDelta: 0.5,
       wheelPxPerZoomLevel: 90, attributionControl: true, zoomControl: true,
-      maxBounds: L.latLngBounds(ll(-200, H + 200), ll(W + 200, -200)), maxBoundsViscosity: 0.8,
+      maxBounds: frame(cur, 200), maxBoundsViscosity: 0.8,
     });
     map.attributionControl.setPrefix(false).addAttribution(
-      `Trail map © ${R.map.owner} (<a href="${R.map.official}" target="_blank" rel="noopener">official PDF</a>) · ` +
+      `Trail map © ${R.map.owner} (<a href="${R.map.official}" target="_blank" rel="noopener">${R.map.officialText || 'official PDF'}</a>) · ` +
       'Run data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> via <a href="https://openskimap.org" target="_blank" rel="noopener">OpenSkiMap</a>');
 
-    // Low-res map shows immediately; the sharp one swaps in once downloaded
-    const imgBounds = L.latLngBounds(ll(0, H), ll(W, 0));
-    L.imageOverlay(BASE + R.map.small, imgBounds).addTo(map);
-    const sharp = new Image();
-    sharp.onload = () => L.imageOverlay(BASE + R.map.sharp, imgBounds).addTo(map);
-    sharp.src = BASE + R.map.sharp;
-
-    // Start on the mountain itself, not the header text.
-    // On a phone, fill the screen height (centered on the resort's chosen spot) and let people pan sideways.
-    const f = R.map.focus;
-    if (isMobile()) map.setView(ll(f.x, f.y), Math.round(Math.log2(map.getSize().y / f.span) * 4) / 4);
-    else map.fitBounds(L.latLngBounds(ll(0, H), ll(W, R.map.top)));
+    enterMap();
 
     map.createPane('hotspots').style.zIndex = 450;
     const renderer = L.canvas({ pane: 'hotspots', tolerance: isTouch ? 10 : 3 });
     // Lifts go on first, so where a run's name sits on top of a lift line, tapping the name opens the run
     for (const lift of ALL_LIFTS) {
-      const spot = liftSpots[lift.name] = {
-        lines: lift.lines.map(pts => L.polyline(pts.map(p => ll(p[0], p[1])), { ...LIFT_IDLE, renderer, interactive: true })),
-        boxes: lift.labels.map(l => L.polygon(textBox(l.x, l.y, l.w, l.h, l.rot, 2), { ...IDLE, renderer, interactive: true })),
-      };
+      const spot = liftSpots[lift.name] = { lines: [], boxes: [] };
+      // A resort with several maps says where the lift is drawn on each (lift.maps)
+      for (const [id, d] of (R.maps ? Object.entries(lift.maps || {}) : [[cur.id, lift]])) {
+        const m = MAP_BY_ID[id];
+        if (!m) continue;
+        for (const pts of d.lines) spot.lines.push(Object.assign(L.polyline(pts.map(p => ll(p[0], p[1], m.ox)), { ...LIFT_IDLE, renderer, interactive: true }), { mapId: id }));
+        for (const l of d.labels) spot.boxes.push(Object.assign(L.polygon(textBox(l.x, l.y, l.w, l.h, l.rot, 2, 0, m.ox), { ...IDLE, renderer, interactive: true }), { mapId: id }));
+      }
       for (const layer of [...spot.lines, ...spot.boxes]) {
         layer.on('click', e => { L.DomEvent.stopPropagation(e); openLift(lift.name); });
         if (!isTouch) {
@@ -629,17 +645,68 @@ function wireSeason(root, s) {
         poly.on('mouseover', () => { showHover(l.name); if (selected !== l.name) setStyle(l.name, HOVER); });
         poly.on('mouseout', () => { hideHover(); if (selected !== l.name) setStyle(l.name, baseStyle(l.name)); });
       }
+      poly.mapId = mapOf(l).id;
       poly.addTo(map);
       (hotspots[l.name] ||= []).push(poly);
+    }
+    // "See inset" boxes on one map that open another
+    for (const k of data.links || []) {
+      const m = MAP_BY_ID[k.map], to = MAP_BY_ID[k.to];
+      if (!m || !to) continue;
+      const [x0, y0, x1, y1] = k.box;
+      const poly = L.polygon([ll(x0, y0, m.ox), ll(x1, y0, m.ox), ll(x1, y1, m.ox), ll(x0, y1, m.ox)], { ...IDLE, renderer, interactive: true });
+      poly.on('click', e => { L.DomEvent.stopPropagation(e); poly.setStyle(IDLE); closePanel(); switchMap(k.to); });
+      if (!isTouch) {
+        poly.on('mouseover', () => { $('hovercard').innerHTML = `<div><div class="hc-name">${esc(to.name)}</div><div class="hc-meta">Open the close-up map</div></div>`; $('hovercard').hidden = false; poly.setStyle(HOVER); });
+        poly.on('mouseout', () => { hideHover(); poly.setStyle(IDLE); });
+      }
+      poly.addTo(map);
     }
     map.on('click', closePanel);
     // The map can move out from under the cursor without a mouseout
     map.on('movestart zoomstart', hideHover);
   }
+  // A map's place on the canvas, with some room around it
+  function frame(m, pad = 0) { return L.latLngBounds(ll(-pad, m.H + pad, m.ox), ll(m.W + pad, -pad, m.ox)); }
+  // Puts the current map on screen: its picture (fetched the first time it is shown), and a starting view
+  function enterMap() {
+    if (!cur.loaded) {
+      cur.loaded = true;
+      // Low-res map shows immediately; the sharp one swaps in once downloaded
+      // (m: the map being entered now. By the time its sharp picture arrives, another map may be showing.)
+      const m = cur, where = frame(m), sharp = new Image();
+      L.imageOverlay(BASE + m.small, where).addTo(map);
+      sharp.onload = () => L.imageOverlay(BASE + m.sharp, where).addTo(map);
+      sharp.src = BASE + m.sharp;
+    }
+    map.options.maxBounds = frame(cur, 200);
+    // Start on the mountain itself, not the header text.
+    // On a phone, fill the screen height (centered on the resort's chosen spot) and let people pan sideways.
+    const f = cur.focus;
+    if (isMobile() && f) map.setView(ll(f.x, f.y, cur.ox), Math.round(Math.log2(map.getSize().y / f.span) * 4) / 4, { animate: false });
+    else map.fitBounds(L.latLngBounds(ll(0, cur.H, cur.ox), ll(cur.W, cur.top || 0, cur.ox)), { animate: false });
+    document.querySelectorAll('#map-switch button').forEach(b => b.setAttribute('aria-pressed', b.dataset.map === cur.id));
+    $('official-link').href = cur.official || R.map.official;
+  }
+  function switchMap(id) {
+    if (!MAP_BY_ID[id] || id === cur.id) return;
+    cur = MAP_BY_ID[id];
+    hideHover();
+    enterMap();
+    if (!stack.length) setHash(mapHash());
+  }
+  // The shapes that are on the map on screen
+  const here = layers => layers.filter(p => p.mapId === cur.id);
+  // Switches to a map that shows these shapes, unless the one on screen already does. True if the map changed.
+  function showOn(layers) {
+    if (!layers.length || here(layers).length) return false;
+    switchMap(layers[0].mapId);
+    return true;
+  }
   const setStyle = (name, style) => hotspots[name].forEach(p => p.setStyle({ dashArray: null, ...style }));
-  const boundsOf = name => L.featureGroup(hotspots[name]).getBounds();
+  const boundsOf = name => L.featureGroup(here(hotspots[name])).getBounds();
   const styleLift = (name, line, box) => { liftSpots[name].lines.forEach(p => p.setStyle(line)); liftSpots[name].boxes.forEach(p => p.setStyle(box)); };
-  const liftBounds = name => L.featureGroup([...liftSpots[name].lines, ...liftSpots[name].boxes]).getBounds();
+  const liftBounds = name => L.featureGroup(here([...liftSpots[name].lines, ...liftSpots[name].boxes])).getBounds();
 
   // ---------- Hover card (desktop) ----------
   function showHover(name) {
@@ -678,8 +745,9 @@ function wireSeason(root, s) {
     }
   }
   function flyToRun(name) {
-    map.flyTo(boundsOf(name).getCenter(), Math.max(map.getZoom(), 0.5), { duration: 0.6 });
-    map.once('moveend', () => keepClearOfPanel(name));
+    const jumped = showOn(hotspots[name]); // onto another map: no gliding across
+    map.flyTo(boundsOf(name).getCenter(), Math.max(map.getZoom(), 0.5), jumped ? { animate: false } : { duration: 0.6 });
+    if (jumped) keepClearOfPanel(name); else map.once('moveend', () => keepClearOfPanel(name));
   }
 
   let selectedLift = null;
@@ -689,14 +757,16 @@ function wireSeason(root, s) {
     if (name) styleLift(name, LIFT_SELECTED, SELECTED);
   }
   function flyToLift(name) {
-    if (!liftSpots[name].lines.length && !liftSpots[name].boxes.length) return;
+    const shapes = [...liftSpots[name].lines, ...liftSpots[name].boxes];
+    if (!shapes.length) return;
+    const jumped = showOn(shapes), glide = jumped ? { animate: false } : { duration: 0.6 };
     const bounds = liftBounds(name);
     if (isMobile()) { // too little room above the bottom sheet for a whole lift: show its middle, as for a run
-      map.flyTo(bounds.getCenter(), Math.max(map.getZoom(), 0.5), { duration: 0.6 });
-      return map.once('moveend', () => keepClearOfPanel(name, bounds));
+      map.flyTo(bounds.getCenter(), Math.max(map.getZoom(), 0.5), glide);
+      return jumped ? keepClearOfPanel(name, bounds) : map.once('moveend', () => keepClearOfPanel(name, bounds));
     }
     // Show the whole lift, in the part of the map the panel doesn't cover
-    map.flyToBounds(bounds, { paddingTopLeft: [40, 40], paddingBottomRight: [$('panel').offsetWidth + 50, 40], maxZoom: 1.5, duration: 0.6 });
+    map.flyToBounds(bounds, { paddingTopLeft: [40, 40], paddingBottomRight: [$('panel').offsetWidth + 50, 40], maxZoom: 1.5, ...glide });
   }
 
   // ---------- Live data ----------
@@ -713,7 +783,8 @@ function wireSeason(root, s) {
     const area = RunStats.AREAS[kind === 'vail' ? 'vail' : R.id];
     if (!area && !saved?.osmIds?.length) return;
     liveState[key] = { state: 'loading', at: Date.now() };
-    (area ? RunStats.fetchRun(name, area) : RunStats.fetchIds(saved.osmIds, R.joinGap)).then(run => {
+    // saved.find: the names OpenSkiMap has the run under, where they differ from the name on the map
+    (area ? RunStats.fetchRun(saved?.find || name, area) : RunStats.fetchIds(saved.osmIds, R.joinGap)).then(run => {
       liveState[key] = { state: run ? 'live' : 'saved', at: Date.now() };
       if (!run) return; // OpenSkiMap no longer has it under this name: keep what we have
       if (kind === 'vail') {
@@ -721,6 +792,7 @@ function wireSeason(root, s) {
         VAIL[name] = { ...run, note: saved?.note || null, signature: !!saved?.signature,
           ...(saved?.ratingSource ? { difficulty: saved.difficulty, ratingSource: saved.ratingSource } : {}) };
       } else {
+        if (saved?.find) run.find = saved.find;
         RUNS[name].run = run;
         rate(RUNS[name]);
         liveSaved[name] = { at: Date.now(), run };
@@ -764,7 +836,7 @@ function wireSeason(root, s) {
     document.querySelectorAll('.tool[data-open]').forEach(b => b.setAttribute('aria-current', b.dataset.open === view.type));
     highlightRun(view.type === 'run' ? view.name : null);
     highlightLift(view.type === 'lift' ? view.name : null);
-    setHash(view.type === 'run' ? '#run/' + slugOf(view.name) : view.type === 'lift' ? '#lift/' + slugOf(view.name) : '#map');
+    setHash(view.type === 'run' ? '#run/' + slugOf(view.name) : view.type === 'lift' ? '#lift/' + slugOf(view.name) : mapHash());
   }
   function back() {
     stack.pop();
@@ -777,7 +849,7 @@ function wireSeason(root, s) {
     highlightRun(null);
     highlightLift(null);
     document.querySelectorAll('.tool[data-open]').forEach(b => b.setAttribute('aria-current', 'false'));
-    setHash('#map');
+    setHash(mapHash());
   }
   // Remember scroll position of the view we're leaving, so Back returns to the same spot
   const saveScroll = () => { if (stack.length) stack[stack.length - 1].scroll = panel.scrollTop; };
@@ -801,6 +873,7 @@ function wireSeason(root, s) {
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m0 0L7.5 7.5M12 3l4.5 4.5M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
             Share</button></div>
         <div class="diff">${signIcon(d.icon, d.color)}<span>${d.label}</span><span class="sub">· ${areaName(r.area)}</span></div>
+        ${onMapsHtml(name)}
         ${compareButton(name)}`;
       if (run) {
         html += `<p class="diff-note">${EU ? 'Rating is the color printed on the official piste map.' : 'Rating from OpenSkiMap. The run’s color on the trail map is the resort’s official rating.'}</p>`;
@@ -1090,6 +1163,12 @@ function wireSeason(root, s) {
   };
 
   // "Lifts to the top" on a run's panel
+  // Which of the resort's maps show this run, as buttons that go there
+  function onMapsHtml(name) {
+    if (!R.maps) return '';
+    const on = MAPS.filter(m => RUNS[name].labels.some(l => mapOf(l) === m));
+    return `<div class="on-maps"><span>On the map:</span>${on.map(m => `<button class="chip" data-on-map="${m.id}" data-for="${esc(name)}" aria-pressed="${m === cur}">${m.short || m.name}</button>`).join('')}</div>`;
+  }
   function liftsToHtml(name) {
     const ls = liftsTo(name);
     if (!ls.length) return '';
@@ -1496,10 +1575,22 @@ function wireSeason(root, s) {
       listState.levels.has(k) ? listState.levels.delete(k) : listState.levels.add(k);
       return keepScroll(() => VIEWS.list());
     }
+    if (t.dataset.onMap) { // show this run on another of the resort's maps
+      const name = t.dataset.for;
+      switchMap(t.dataset.onMap);
+      map.setView(boundsOf(name).getCenter(), Math.max(map.getZoom(), 0.5), { animate: false });
+      keepClearOfPanel(name);
+      return keepScroll(renderTop);
+    }
     if (t.dataset.showPeak) {
       const ls = ALL.filter(r => r.area === t.dataset.showPeak).flatMap(r => hotspots[r.name]);
+      // On the map that shows the most of them
+      const count = {};
+      for (const p of ls) count[p.mapId] = (count[p.mapId] || 0) + 1;
+      const best = Object.keys(count).sort((a, b) => count[b] - count[a])[0], jumped = best !== cur.id;
       if (isMobile()) closePanel();
-      return map.flyToBounds(L.featureGroup(ls).getBounds(), { padding: [30, 30], duration: 0.7 });
+      switchMap(best);
+      return map.flyToBounds(L.featureGroup(here(ls)).getBounds(), { padding: [30, 30], ...(jumped ? { animate: false } : { duration: 0.7 }) });
     }
     if (t.dataset.listPeak) {
       Object.assign(listState, { peak: t.dataset.listPeak, levels: new Set() });
@@ -1517,6 +1608,12 @@ function wireSeason(root, s) {
   });
   const keepScroll = fn => { const y = panel.scrollTop; fn(); panel.scrollTop = y; };
 
+  $('map-switch')?.addEventListener('click', e => {
+    const b = e.target.closest('button[data-map]');
+    if (!b) return;
+    switchMap(b.dataset.map);
+    if (stack.length) keepScroll(renderTop); // a run's panel says which map is on screen
+  });
   $('back').addEventListener('click', back);
   $('close').addEventListener('click', closePanel);
   document.querySelectorAll('.tool[data-open]').forEach(b => b.addEventListener('click', () => {
@@ -1594,5 +1691,5 @@ function wireSeason(root, s) {
   setTimeout(warmUsda, 1500);
 
   route();
-  window.APP = { get map() { return map; }, RUNS, LIFTS, openRun, openLift, showView, levelsOn }; // handy for debugging in the console
+  window.APP = { get map() { return map; }, get cur() { return cur; }, MAPS, RUNS, LIFTS, openRun, openLift, showView, switchMap, levelsOn }; // handy for debugging in the console
 })();

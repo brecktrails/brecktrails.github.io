@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Trail Explorer</title>
-  <meta name="description" content="Interactive ski trail maps: tap any run for its stats, get run ideas for your level, and watch videos before you go. Breckenridge, Zermatt / Cervinia and Pila.">
+  <meta name="description" content="Interactive ski trail maps: tap any run for its stats, get run ideas for your level, and watch videos before you go. Breckenridge, Copper Mountain, Steamboat, Zermatt / Cervinia and Pila.">
   <script>
     // Links shared before there was more than one resort (#map, #run/<name>) were all Breckenridge
     if (/^#(map$|run\/)/.test(location.hash)) location.replace('breck/' + location.hash);
@@ -27,7 +27,7 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <!-- Home page: pick a resort. Each resort is its own page (breck/, zermatt/, pila/) running the same app. -->
+  <!-- Home page: pick a resort. Each resort is its own page (breck/, copper/, steamboat/, zermatt/, pila/) running the same app. -->
   <section class="landing home">
     <div class="landing-bg" aria-hidden="true"></div>
     <div class="landing-inner">
@@ -40,6 +40,18 @@
           <span class="where">Colorado, USA</span>
           <strong>Breckenridge</strong>
           <span class="what">5 peaks · 190+ runs</span>
+          <span class="go">Open trail map
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" d="M5 12h14M13 6l6 6-6 6"/></svg></span></a></li>
+        <li><a class="resort" href="copper/" style="--photo:url('maps/copper-card.jpg')">
+          <span class="where">Colorado, USA</span>
+          <strong>Copper Mountain</strong>
+          <span class="what">3 maps · 145 runs, front side and bowls</span>
+          <span class="go">Open trail maps
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" d="M5 12h14M13 6l6 6-6 6"/></svg></span></a></li>
+        <li><a class="resort" href="steamboat/" style="--photo:url('maps/steamboat-card.jpg')">
+          <span class="where">Colorado, USA</span>
+          <strong>Steamboat</strong>
+          <span class="what">6 areas · 180+ runs</span>
           <span class="go">Open trail map
             <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" d="M5 12h14M13 6l6 6-6 6"/></svg></span></a></li>
         <li><a class="resort" href="zermatt/" style="--photo:url('maps/zermatt-card.jpg')">

@@ -1,7 +1,7 @@
 // Builds public/data/<resort>-lifts.json: every lift on the trail map, where its line is drawn on the map
 // (so it can be tapped), its details, and the runs you can reach from the top.
 //
-// Run from the project folder:  node tools/build_lifts.mjs breck|zermatt|pila [--fetch]
+// Run from the project folder:  node tools/build_lifts.mjs breck|zermatt|pila|copper|steamboat [--fetch]
 // One-time setup, inputs and PDFs are the same as for tools/build_zermatt.mjs (see the README).
 //
 // Where each part comes from:
@@ -10,6 +10,8 @@
 //     name printed along it, which says whose line it is. Zermatt prints no lift names, so its table gives
 //     a point on each lift's line instead. So does Pila's, where most lift lines are drawn as long thin
 //     filled shapes rather than strokes, and each lift has a letter in a hexagon that can be tapped too.
+//     Copper's and Steamboat's lifts are placed by hand: their tables give each lift's line and name plate
+//     as points read off the map (`drawn`), Copper's once for each of its three maps.
 //   - Type, seats, capacity, ride time, length, elevations: OpenSkiMap's lift records (lifts.geojson),
 //     saved in tools/out/<resort>_lifts.json; --fetch downloads a fresh copy. Breckenridge's seats and
 //     vertical rise come from the "Lift stats" table printed on its map.
@@ -25,10 +27,11 @@ import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import readline from 'node:readline';
 import { Readable } from 'node:stream';
 import { getDocument, OPS } from 'pdfjs-dist/legacy/build/pdf.mjs';
+import { hitShape } from './outline_labels.mjs';
 
 const root = new URL('../', import.meta.url);
 const id = process.argv[2];
-if (!['breck', 'zermatt', 'pila'].includes(id)) throw new Error('usage: node tools/build_lifts.mjs breck|zermatt|pila [--fetch]');
+if (!id || !existsSync(new URL(`tools/lifts/${id}.mjs`, root))) throw new Error('usage: node tools/build_lifts.mjs <resort> [--fetch], for a resort with a table in tools/lifts/');
 const T = (await import(`./lifts/${id}.mjs`)).default;
 const REF = (await import('./lifts/reference.mjs')).default[id] || {};
 const out = p => new URL('tools/out/' + p, root);
@@ -39,11 +42,11 @@ const r1 = n => +n.toFixed(1);
 const plain = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[’']/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
 
 // ---------- Read the PDF: text and stroked lines, in PDF points with the origin top-left ----------
-const pdf = await getDocument({ data: new Uint8Array(readFileSync(new URL(T.pdf, root))) }).promise;
-const page = await pdf.getPage(1);
-const pageH = page.getViewport({ scale: 1 }).height;
+// (A resort whose lifts are all placed by hand has no PDF to read.)
+const page = T.pdf ? await (await getDocument({ data: new Uint8Array(readFileSync(new URL(T.pdf, root))) }).promise).getPage(1) : null;
+const pageH = page ? page.getViewport({ scale: 1 }).height : 0;
 const seenText = new Set();
-const text = (await page.getTextContent()).items.filter(i => i.str.trim()).map(i => {
+const text = !page ? [] : (await page.getTextContent()).items.filter(i => i.str.trim()).map(i => {
   const [a, b, c, d, e, f] = i.transform;
   return { s: i.str.trim(), x: e, y: pageH - f, h: Math.hypot(c, d), w: i.width, rot: Math.atan2(b, a) * 180 / Math.PI, font: i.fontName.replace(/^.*_/, '') };
 }).filter(i => { const k = i.s + '|' + i.x.toFixed(1) + '|' + i.y.toFixed(1); return seenText.has(k) ? false : seenText.add(k); }); // labels are in the PDF twice
@@ -95,8 +98,8 @@ function sliver(s) {
   const mid = i < j ? ring.slice(i, j + 1) : [...ring.slice(i), ...ring.slice(0, j + 1)];
   return { color: s.fill, len, w: len ? +(area / len).toFixed(2) : 0, dash: false, pts: mid, filled: true };
 }
-const { found: strokes, filled } = strokedPaths(await page.getOperatorList());
-const lines = [...strokes.filter(T.isLiftLine), ...(T.isLiftFill ? filled.map(sliver).filter(s => s.pts.length > 1 && T.isLiftFill(s)) : [])];
+const { found: strokes, filled } = page ? strokedPaths(await page.getOperatorList()) : { found: [], filled: [] };
+const lines = [...(T.isLiftLine ? strokes.filter(T.isLiftLine) : []), ...(T.isLiftFill ? filled.map(sliver).filter(s => s.pts.length > 1 && T.isLiftFill(s)) : [])];
 const surface = strokes.filter(s => T.isSurfaceLine?.(s));
 const segDist = (p, a, b) => {
   const dx = b[0] - a[0], dy = b[1] - a[1], l = dx * dx + dy * dy;
@@ -155,7 +158,7 @@ for (let grew = true; grew;) {
 const crop = T.crop || { x0: 0, y0: 0 };
 const unclaimed = lines.filter(s => !taken.has(s) && Math.hypot(s.pts[0][0] - ends(s)[1][0], s.pts[0][1] - ends(s)[1][1]) > 12 && !T.ignore?.(s));
 if (unclaimed.length) console.log('lift lines on the map that no lift claimed (start -> end):', unclaimed.map(s => ends(s).map(p => p.map(Math.round).join(',')).join(' -> ')).join(' | '));
-for (const lift of T.lifts) if (!lift.paths.length) console.log(`NO LINE ON THE MAP: ${lift.name}`);
+for (const lift of T.lifts) if (!lift.paths.length && !lift.drawn) console.log(`NO LINE ON THE MAP: ${lift.name}`);
 
 // ---------- OpenSkiMap lift records ----------
 const liftsPath = out(id + '_lifts.json');
@@ -287,6 +290,20 @@ async function photoOf(file) {
   return commons[file];
 }
 
+// ---------- Lifts placed by hand ----------
+// drawn: { line: [[x, y], …] bottom to top, plate: [[x, y], [x, y]] } in the units the map was measured in.
+// plate is the middle line of the lift's name on the map, from one end to the other (two lines of name: a
+// list of two). A resort with several maps (T.maps) gives one of these per map the lift is on.
+// unit turns those measurements into the app's coordinates; plateH is how tall the name is.
+function placed(d, { unit = 1, plateH }) {
+  const plates = !d.plate ? [] : Array.isArray(d.plate[0][0]) ? d.plate : [d.plate];
+  return {
+    lines: d.line ? [d.line.map(p => [r1(p[0] * unit), r1(p[1] * unit)])] : [],
+    // the app's box reaches from 0.3 of a letter height below the baseline to a whole one above
+    labels: plates.map(pl => { const { x, y, w, h, rot } = hitShape(pl, plateH / 1.3, unit, 0); return { x, y, w, h, rot }; }),
+  };
+}
+
 // ---------- Output ----------
 const lifts = [];
 for (const lift of T.lifts) {
@@ -310,11 +327,15 @@ for (const lift of T.lifts) {
     bottomM, topM: pick('topM'), verticalM: lift.verticalM ?? osm.verticalM ?? table.verticalM ?? null,
     mapVerticalM: table.verticalM ?? null, sections: osm.sections || 1, opened: pick('opened'), extended: ref.extended ?? null, maker: ref.maker ?? null,
     blurb: lift.blurb, note: lift.note ?? null, osmId: osm.osmId ?? null, photo: await photoOf(lift.photo),
-    lines: lift.paths.map(s => s.pts.map(p => [r1(p[0] - crop.x0), r1(p[1] - crop.y0)])),
-    labels: lift.labels.map(l => ({ x: r1(l.x - crop.x0), y: r1(l.y - crop.y0), w: r1(l.w), h: r1(l.h), rot: r1(l.rot) })),
+    ...(T.maps ? { maps: Object.fromEntries(Object.entries(lift.drawn || {}).map(([m, d]) => [m, placed(d, T.maps[m])])) }
+      : lift.drawn ? placed(lift.drawn, T) : {
+        lines: lift.paths.map(s => s.pts.map(p => [r1(p[0] - crop.x0), r1(p[1] - crop.y0)])),
+        labels: lift.labels.map(l => ({ x: r1(l.x - crop.x0), y: r1(l.y - crop.y0), w: r1(l.w), h: r1(l.h), rot: r1(l.rot) })),
+      }),
     runs: tops.length && bottomM != null ? runsFrom(tops, bottomM, lift.reach, lift.notFrom) : { top: [], below: [] },
   });
 }
 writeFileSync(new URL(`public/data/${id}-lifts.json`, root), JSON.stringify({ built: new Date().toISOString().slice(0, 10), lifts }));
-console.log(`${lifts.length} lifts saved; ${lifts.filter(l => l.lines.length).length} with a line on the map, ${lifts.filter(l => l.photo).length} with a photo`);
-for (const l of lifts) console.log(`  ${l.name}: ${l.type}, ${l.seats ?? '?'} seats, ${l.lines.length} line(s), ${l.verticalM ?? '?'} m vertical, top: ${l.runs.top.length} runs (+${l.runs.below.length})`);
+const drawnLines = l => (l.maps ? Object.values(l.maps).flatMap(m => m.lines) : l.lines);
+console.log(`${lifts.length} lifts saved; ${lifts.filter(l => drawnLines(l).length).length} with a line on the map, ${lifts.filter(l => l.photo).length} with a photo`);
+for (const l of lifts) console.log(`  ${l.name}: ${l.type}, ${l.seats ?? '?'} seats, ${drawnLines(l).length} line(s), ${l.verticalM ?? '?'} m vertical, ${l.rideSec ?? '?'} s${l.rideEstimated ? ' (est.)' : ''}, top: ${l.runs.top.join(', ') || 'none'} (+${l.runs.below.length})`);

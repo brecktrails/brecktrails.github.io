@@ -511,3 +511,29 @@ select {
 .lifts-to { margin: 0 0 16px; }
 .lifts-to h3 { margin-bottom: 8px; }
 .lift-sub { display: block; font-size: 12px; font-weight: 400; }
+
+/* ---------- A resort with more than one map (Copper) ---------- */
+/* The resort's own front page: a tile for each map, in place of the one "Open Trail Map" button */
+.map-tiles { margin: 6px 0 26px; }
+.map-tiles .resort { min-height: 180px; }
+.map-tiles .resort strong { font-size: 22px; }
+/* Buttons over the map to go from one map to another */
+.map-switch {
+  position: absolute; z-index: 900; top: 12px; left: 50%; transform: translateX(-50%);
+  display: flex; gap: 2px; padding: 4px; max-width: calc(100% - 110px);
+  background: var(--surface); border-radius: 999px; box-shadow: var(--shadow);
+}
+.map-switch button {
+  padding: 7px 14px; border: 0; border-radius: 999px; background: none; color: var(--text);
+  font: inherit; font-size: 14px; font-weight: 600; white-space: nowrap; cursor: pointer;
+}
+.map-switch button:hover { background: var(--accent-soft); }
+.map-switch button[aria-pressed="true"] { background: var(--navy); color: #fff; }
+.panel-open .map-switch { left: calc((100% - var(--panel-w) - 24px) / 2); }
+.multi-map .hovercard { top: 62px; } /* below the buttons */
+/* In a run's panel: which maps it is printed on */
+.on-maps { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 10px 0 2px; font-size: 13px; color: var(--muted); }
+@media (max-width: 767px) {
+  .map-switch button { padding: 7px 11px; font-size: 13px; }
+  .panel-open .map-switch { left: 50%; }
+}

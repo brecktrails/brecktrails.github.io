@@ -14,6 +14,8 @@
   const AREAS = {
     breck: { name: 'Breckenridge', bbox: { w: -106.14, e: -106.0, s: 39.43, n: 39.52 }, sections: false },
     vail: { name: 'Vail', bbox: { w: -106.45, e: -106.27, s: 39.56, n: 39.67 }, sections: true },
+    copper: { name: 'Copper Mountain', bbox: { w: -106.21, e: -106.125, s: 39.44, n: 39.515 }, sections: false },
+    steamboat: { name: 'Steamboat', bbox: { w: -106.815, e: -106.70, s: 40.41, n: 40.50 }, sections: false },
   };
 
   function haversine(a, b) {
@@ -169,9 +171,11 @@
   }
 
   // ---------- Live lookups (the app) ----------
-  // By name, for resorts in AREAS. null if OpenSkiMap has nothing under that name.
+  // By name, for resorts in AREAS. null if OpenSkiMap has nothing under that name. A list of names is for a
+  // run OpenSkiMap spells differently from the trail map, or keeps in parts ("Rainbow Upper", "Rainbow Lower").
   async function fetchRun(name, area) {
-    const hits = await findRun(name, area);
+    const found = (await Promise.all([name].flat().map(n => findRun(n, area)))).flat();
+    const hits = found.filter((f, i) => found.findIndex(g => g.properties.id === f.properties.id) === i);
     return hits.length ? { osmName: hits[0].properties.name, ...summarize(hits) } : null;
   }
   // By the OpenSkiMap IDs saved at build time, for resorts whose runs can't be found by name.
