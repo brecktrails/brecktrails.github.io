@@ -2,7 +2,7 @@
 
 **Live site: https://brecktrails.github.io**
 
-Interactive versions of official ski trail maps for planning a trip. The home page lets you pick a resort: **Breckenridge, Colorado** (`/breck/`), **Copper Mountain, Colorado** (`/copper/`), **Steamboat, Colorado** (`/steamboat/`), **Zermatt / Cervinia** (`/zermatt/`, which also covers Valtournenche) or **Pila**, above Aosta in Italy (`/pila/`). All run the same app. Tap any run on the official map to see its length, vertical drop, steepness and elevation profile (from [OpenSkiMap](https://openskimap.org)), and jump to YouTube videos of it. Tap a lift's line (or, at Breckenridge, its name; at Pila, its letter) to see what kind of lift it is, seats and capacity, whether it is a high-speed detachable, ride time, vertical rise, a short description, a photo where a freely licensed one exists, and the runs you can reach from the top. Tools for first-time visitors: run suggestions by level, a filterable list of all runs, a guide to the five peaks, side-by-side run comparison, a "Compared to Vail" view on every run (stats and commentary against a signature Vail run), difficulty highlighting, live mountain weather (from [Open-Meteo](https://open-meteo.com)), snow measured on the ground at the nearest USDA snow station for the Colorado resorts (the [Copper Mountain SNOTEL](https://wcc.sc.egov.usda.gov/nwcc/site?sitenum=415) for Breckenridge and Copper, [Rabbit Ears](https://wcc.sc.egov.usda.gov/nwcc/site?sitenum=709) for Steamboat) and tips.
+Interactive versions of official ski trail maps for planning a trip. The home page lets you pick a resort: **Breckenridge, Colorado** (`/breck/`), **Copper Mountain, Colorado** (`/copper/`), **Steamboat, Colorado** (`/steamboat/`), **Zermatt / Cervinia** (`/zermatt/`, which also covers Valtournenche) or **Pila**, above Aosta in Italy (`/pila/`). All run the same app. Tap any run on the official map to see its length, vertical drop, steepness and elevation profile (from [OpenSkiMap](https://openskimap.org)), and jump to YouTube videos of it. Tap a lift's line (or, at Breckenridge, its name; at Pila, its letter) to see what kind of lift it is, seats and capacity, whether it is a high-speed detachable, ride time, vertical rise, a short description, a photo where a freely licensed one exists, and the runs you can reach from the top. Tools for first-time visitors: run suggestions by level, a filterable list of all runs, a guide to the five peaks, side-by-side run comparison, a "Compared to Vail" view on every run (stats and commentary against a signature Vail run), difficulty highlighting, live mountain weather (from [Open-Meteo](https://open-meteo.com)), snow measured on the ground at the nearest USDA snow station for the Colorado resorts (the [Copper Mountain SNOTEL](https://wcc.sc.egov.usda.gov/nwcc/site?sitenum=415) for Breckenridge and Copper, [Rabbit Ears](https://wcc.sc.egov.usda.gov/nwcc/site?sitenum=709) for Steamboat) and tips. The three Colorado pages also have "My trip": a countdown to one trip, what its dates were like over the last 30 winters, and the forecast once it is close (see "Where the trip odds come from").
 
 Zermatt / Cervinia differs where the mountain does: pistes are numbered rather than named on the map, ratings are European (blue, red, black, and yellow off-piste itineraries, read from the color printed on the map), and measurements default to meters (a button switches between meters and feet at any resort).
 
@@ -28,6 +28,8 @@ Unofficial planning tool, not affiliated with any ski resort. Trail maps © Brec
 | `public/data/breck.json`, `copper.json`, `steamboat.json`, `zermatt.json`, `pila.json` | Run label positions on the map + a saved copy of OpenSkiMap details per run |
 | `public/data/breck-lifts.json`, `copper-lifts.json`, `steamboat-lifts.json`, `zermatt-lifts.json`, `pila-lifts.json` | Lifts: where each one's line is on the map, its details, photo credit and the runs from its top (built by `tools/build_lifts.mjs`) |
 | `tools/lifts/<resort>.mjs` | The hand-written part of the lift data: descriptions, year opened, which photo, and where each lift's line is (a point on it for Zermatt and Pila, the whole line for Copper; Steamboat's are in `tools/steamboat_labels.json`) |
+| `public/trip.js` | The trip that "My trip" counts down to: its days, where it is going, and which resorts show it |
+| `public/data/breck-trip.json`, `copper-trip.json`, `steamboat-trip.json` | What the trip's dates were like in each of the last 30 winters (built by `tools/build_trip.mjs`) |
 | `public/data/vail.json` | Vail runs for the "Compared to Vail" section |
 | `public/maps/` | Copper, Steamboat, Zermatt / Cervinia and Pila map images (built by each resort's `tools/build_<resort>.mjs`) |
 | `tools/outline_labels.mjs` | Finds run names that a PDF draws as letter shapes instead of text (Copper), and turns a line along a name into the shape the app makes tappable |
@@ -87,6 +89,35 @@ The USDA's servers are slower and less steady than the forecast's, and phones on
 
 The station is set under `weather.station` in the resort's file in `public/resorts/`. Copper uses the same Copper Mountain station, which stands on its own slopes. Steamboat uses Rabbit Ears, on the pass about 6 miles south of the ski area at 9,400 ft, close to the height of the middle of the mountain. A resort without a station has no such section (Zermatt and Pila: SNOTEL only covers the western United States).
 
+## Where the trip odds come from
+
+"My trip" is a countdown to one trip and a look at what its dates are usually like. It shows on the Breckenridge, Copper and Steamboat pages (a button next to Weather, a card on the resort's front page, and the link `#trip`, as in `/breck/#trip`) and nowhere else. Breckenridge is where the trip is going; the other two show the same dates there, for comparison.
+
+**The trip itself** is written down in one place, `public/trip.js`: the five days, which are ski days and which are travel, where it is going, and which resorts show it. Everything else follows from that file and from the date on the visitor's device: the countdown, the forecast taking over from the odds, and all of it disappearing the day after the trip ends. No new version of the site is needed for any of that.
+
+**The history** is what the same five dates were like in each of the last 30 winters (1997 to 2026). It never changes, so it is looked up once and saved in `public/data/<resort>-trip.json`; the page does not ask for 30 years of weather. To rebuild it (no setup needed, under a minute each):
+
+```
+node tools/build_trip.mjs breck
+node tools/build_trip.mjs copper
+node tools/build_trip.mjs steamboat
+```
+
+The tool prints the headline odds as it goes, to check by eye. It reads two sources:
+
+- **Snow** is from the resort's USDA snow station (the same one the Weather panel uses), start-of-day values. A day's new snow is the water the snowpack gained by the next morning. Snow depth has only been measured since 2006 at Copper Mountain and 2007 at Rabbit Ears. Breckenridge and Copper share the Copper Mountain station, so their snow figures are the same.
+- **Sun, temperature and wind** are from [Open-Meteo's weather archive](https://open-meteo.com/en/docs/historical-weather-api) for the resort's base and summit: a weather model's picture of the past, not readings taken on the mountain. Breckenridge's and Copper's summits fall in the same square of that model, so the small gaps between them mean nothing.
+
+**How a day is classed** is this site's own choice (`TRIP_RULES` in `public/app.js`), and the panel says so: a dusting is 0.1 in of water or more, fresh snow 0.2 or more (roughly 2 to 4 in of snow), a big day 0.4 or more (roughly 5 in or more); mostly sunny is 9 hours of sunshine or more at the summit, grey is under 6; very windy is a summit gust of 50 mph or more. Very windy is not "lifts closed": no public record of wind holds exists.
+
+**What is live:** the countdown, "This winter so far" (the USDA season feed the Weather panel's graph uses, with the same saved-copy fallback), and the forecast. Open-Meteo's forecast reaches 15 days ahead, so the trip's days come into range one at a time from Feb 1. A day in range shows its forecast in place of its odds, marked "early outlook" with the odds still beside it until it is a week away or less. During the trip the panel points to Weather for live readings.
+
+"Last winter on Feb 17" in that section comes from the saved history, not from the season feed. The feed has a column for each past winter, but those are not what the station read that winter: each one is that winter replayed from today's snowpack (today's reading plus what that winter gained from this date on), which is what USDA's projections are built from. They shift every day.
+
+**To test other dates**, add `?today=` to the address, for example `/breck/?today=2027-02-10#trip`. The page then acts as if it were that day, and says so at the top of the panel. Any forecast shown is today's real one moved onto the pretend dates, so the layout can be checked but the numbers mean nothing.
+
+**For a different trip**, change the days in `public/trip.js` and rebuild the three files.
+
 ## Rebuilding the map and data
 
 Only needed for a new season's trail map.
@@ -137,4 +168,4 @@ The tool prints each piste's length on OpenSkiMap next to the length printed on 
 
 ## Adding another resort
 
-Add `public/resorts/<id>.js` (copy an existing one), a `public/<id>/index.html` page (copy an existing one and change the names), its data file and map images, and a button on the home page. A resort whose runs should be looked up live by name also needs an entry in `AREAS` in `public/runstats.js`. For a resort with more than one map, copy Copper: `maps` in the resort's file, and in its data file a `map` on each label and the size of each map under `maps`.
+Add `public/resorts/<id>.js` (copy an existing one), a `public/<id>/index.html` page (copy an existing one and change the names), its data file and map images, and a button on the home page. To show "My trip" there too, list the resort in `public/trip.js` and run `node tools/build_trip.mjs <id>`; it needs a snow station (`weather.station`). A resort whose runs should be looked up live by name also needs an entry in `AREAS` in `public/runstats.js`. For a resort with more than one map, copy Copper: `maps` in the resort's file, and in its data file a `map` on each label and the size of each map under `maps`.
