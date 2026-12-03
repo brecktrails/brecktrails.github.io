@@ -474,6 +474,15 @@ select {
 /* Home page: pick a resort */
 .home .landing-bg { background-image: url("maps/zermatt-small.jpg"); background-position: center 30%; }
 .resorts { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+/* A heading over each region's resorts, with a thin line running on to the right */
+.region {
+  display: flex; align-items: center; gap: 14px; margin: 26px 0 12px;
+  font-size: 14px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; opacity: .9;
+}
+.region::after { content: ""; flex: 1; height: 1px; background: rgba(255,255,255,.35); }
+.lead + .region { margin-top: 0; }
+/* Keep the buttons one size from region to region, however many resorts each has */
+.home .resorts { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
 .resort {
   position: relative; display: flex; flex-direction: column; justify-content: flex-end; gap: 4px;
   min-height: 210px; padding: 18px; border-radius: 18px; overflow: hidden;
@@ -490,7 +499,7 @@ select {
 .resort .go { margin-top: 8px; display: inline-flex; align-items: center; gap: 6px; font-weight: 700; }
 .resort .go svg { width: 18px; height: 18px; }
 @media (max-width: 767px) {
-  .resorts { grid-template-columns: 1fr; }
+  .resorts, .home .resorts { grid-template-columns: 1fr; }
   .resort { min-height: 170px; }
 }
 
