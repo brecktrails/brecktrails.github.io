@@ -1,0 +1,55 @@
+# Every 5 minutes through the ski day, reads Breckenridge's lift status and grooming report
+# (tools/fetch_status.mjs) and republishes the site with it as data/breck-status.json.
+# The file is never committed: each run publishes main as it is, plus a fresh copy of the file.
+# If the resort's page can't be read, the run publishes nothing, so the site keeps the last good copy
+# (the app shows how old it is).
+name: Lift and grooming status
+
+on:
+  schedule:
+    # 12:00-23:55 UTC: 5am-5pm in Breckenridge in winter (6am-6pm once daylight saving starts in March),
+    # November through May. GitHub often starts scheduled runs late, and skips some when it is busy.
+    - cron: '*/5 12-23 * 11,12,1,2,3,4,5 *'
+  workflow_dispatch: # also allows a manual "Run workflow" button on the Actions tab
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Shares the queue with "Publish site", so the two never publish at the same moment.
+# Both publish main, so whichever runs last leaves the site up to date.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  status:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm i --no-save puppeteer-core@24
+      - id: fetch
+        # ubuntu-latest comes with Google Chrome; the script finds it
+        run: |
+          if node tools/fetch_status.mjs breck; then
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Couldn't read Breckenridge's status page; the site keeps its last copy."
+          fi
+      - if: steps.fetch.outputs.ok == 'true'
+        uses: actions/configure-pages@v5
+      - if: steps.fetch.outputs.ok == 'true'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: public
+      - if: steps.fetch.outputs.ok == 'true'
+        id: deployment
+        uses: actions/deploy-pages@v4

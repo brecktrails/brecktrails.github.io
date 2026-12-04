@@ -162,6 +162,9 @@ document.body.innerHTML = `
         ${R.lifts ? `<button class="tool" data-open="lifts">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 6.5 22 3.5M12 5v5M6.5 10h11M7 10v8h10M7 14h10" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
           Lifts</button>` : ''}
+        ${R.status ? `<button class="tool" data-open="status">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="m7.5 12.5 3 3 6-6.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          Open today <span id="status-chip" class="badge" hidden></span></button>` : ''}
         <button class="tool" data-open="compare">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16M17 4v16M3 8h8M13 16h8" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
           Compare <span id="cmp-count" class="badge" hidden></span></button>
@@ -786,6 +789,86 @@ function tripSeasonHtml(s, d) {
   // Lifts that drop you at the top of a run, for the run's own panel
   const liftsTo = name => ALL_LIFTS.filter(l => l.runs.top.includes(name));
 
+  // ---------- Today's lift status and grooming ----------
+  // Read off the resort's own report every 5 minutes through the ski day by .github/workflows/status.yml
+  // (tools/fetch_status.mjs) and published with the site. Only today's report counts: yesterday's open lifts
+  // say nothing about today, so before the first report of the morning nothing shows.
+  const TZ = R.weather.timezone;
+  const dayAt = d => d.toLocaleDateString('en-CA', { timeZone: TZ }); // 'YYYY-MM-DD' at the resort
+  let status = null, statusAt = 0, statusFailed = false;
+  const statusToday = () => (status && dayAt(new Date(status.updated)) === dayAt(new Date()) ? status : null);
+  const LIFT_STATES = { open: 'Open', hold: 'On hold', scheduled: 'Opens later', closed: 'Closed' };
+  function liftState(name) {
+    const s = statusToday()?.lifts[name];
+    if (!s) return null;
+    // The resort's words: "Open", "Closed", "OnHold", "Scheduled"
+    const kind = /hold/i.test(s.status) ? 'hold' : /open/i.test(s.status) ? 'open' : /sched/i.test(s.status) ? 'scheduled' : 'closed';
+    return { ...s, kind, label: LIFT_STATES[kind] };
+  }
+  const runState = name => statusToday()?.runs[name] || null;
+  // Times are the resort's; say so when this device's clock is somewhere else
+  const clockAt = d => d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', timeZone: TZ });
+  const clockOf = hhmm => { const [h, m] = hhmm.split(':').map(Number); return new Date(2000, 0, 1, h, m).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); };
+  const tzNote = () => (clockAt(new Date()) !== new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) ? ` ${R.name} time` : '');
+  function statusNote() {
+    const s = statusToday();
+    if (!s) return statusFailed && !status ? 'Couldn’t load today’s lift status.' : status ? `No report from ${R.name} yet today.` : 'Loading today’s lift status…';
+    const mins = Math.round((Date.now() - Date.parse(s.updated)) / 60e3);
+    const ago = mins < 45 ? '' : mins < 90 ? `, ${mins} min ago` : `, ${Math.round(mins / 60)} hours ago`;
+    return `As of ${clockAt(new Date(s.updated))}${tzNote()}${ago}`;
+  }
+  const pill = (kind, text) => `<span class="st st-${kind}">${text}</span>`;
+  // Minutes in line at an open lift, where the resort's report has them: it doesn't always (Breckenridge's
+  // left them out entirely in early December 2026, while Vail Mountain's had them)
+  const waitOf = st => (st && st.kind === 'open' && st.wait != null ? st.wait : null);
+  const waitText = st => { const w = waitOf(st); return w == null ? '' : w === 0 ? 'No wait' : `${w} min wait`; };
+  const liftPill = st => pill(st.kind, st.label + (waitOf(st) != null ? ` · ${waitOf(st)} min` : ''));  const liftHours = st => (st.opens && st.closes ? `${clockOf(st.opens)}–${clockOf(st.closes)}` : st.closes ? `Until ${clockOf(st.closes)}` : '');
+  function liftStatusHtml(name) {
+    if (!R.status) return '';
+    const st = liftState(name);
+    if (!st) return `<div class="status-line"><span class="sub">${statusToday() ? 'Not in today’s report from the resort.' : statusNote()}</span></div>`;
+    const wait = waitText(st);
+    return `<div class="status-line">${pill(st.kind, st.label)}${wait ? `<span class="st-wait">${wait}</span>` : ''}${liftHours(st) ? `<span>${liftHours(st)}</span>` : ''}<span class="sub">${statusNote()}</span></div>`;
+  }
+  function runStatusHtml(name) {
+    if (!R.status) return '';
+    const st = runState(name);
+    if (!st) return statusToday() ? '' : `<div class="status-line"><span class="sub">${statusNote()}</span></div>`;
+    return `<div class="status-line">${pill(st.open ? 'open' : 'closed', st.open ? 'Open' : 'Closed')}${st.groomed ? pill('groomed', 'Groomed today') : ''}<span class="sub">${statusNote()}</span></div>`;
+  }
+  // Open lifts and groomed runs on the map, when switched on in the "Open today" panel (remembered in this browser)
+  const STATUS_MAP_KEY = 'status-map:' + R.id;
+  let statusOn = false;
+  try { statusOn = localStorage.getItem(STATUS_MAP_KEY) === '1'; } catch { /* private browsing */ }
+  function loadStatus() {
+    if (!R.status) return;
+    statusAt = Date.now();
+    // no-store: past the browser's cache and GitHub's 10 minutes (a new report is a new deploy, which GitHub serves at once)
+    fetch(BASE + R.status, { cache: 'no-store' }).then(r => (r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status))))
+      .then(s => { status = s; statusFailed = false; }, () => { statusFailed = true; })
+      .finally(statusChanged);
+  }
+  function statusChanged() {
+    const s = statusToday(), chip = $('status-chip');
+    if (chip) {
+      const lifts = s ? Object.keys(s.lifts).map(liftState) : [];
+      chip.hidden = !lifts.length;
+      chip.textContent = `${lifts.filter(l => l.kind === 'open').length}/${lifts.length}`;
+      chip.title = 'Lifts open';
+    }
+    restyleStatus();
+    const view = stack[stack.length - 1];
+    // Redraw the panel if it shows status, unless someone is typing or choosing in it
+    const busy = document.activeElement?.closest?.('#panel') && document.activeElement.matches('input, select, textarea');
+    if (view && !busy && ['status', 'lift', 'run', 'lifts', 'list'].includes(view.type)) keepScroll(renderTop);
+  }
+  // Puts every run and lift back to how it looks when not selected (status, difficulty highlight, or nothing)
+  function restyleStatus() {
+    if (!map) return;
+    for (const r of ALL) if (r.name !== selected) setStyle(r.name, baseStyle(r.name));
+    for (const l of ALL_LIFTS) if (l.name !== selectedLift) styleLift(l.name, liftBase(l.name), IDLE);
+  }
+
   // ---------- Landing <-> map routing ----------
   // #map shows the map (#map/<id> one of several); #run/<slug> shows the map with that run open (what share links point to);
   // #trip shows the map with "My trip" open (just the map where there is no trip to show)
@@ -833,7 +916,28 @@ function tripSeasonHtml(s, d) {
     expert: { stroke: true, color: '#111', weight: 2.5, opacity: 1, dashArray: '4 3', fill: true, fillColor: '#ffffff', fillOpacity: 0.55 },
   };
   const levelsOn = new Set();
-  const baseStyle = name => (levelsOn.has(RUNS[name].level) ? LEVEL_STYLE[RUNS[name].level] : IDLE);
+  // With today's status on the map: closed runs grayed out, groomed ones in purple (over any difficulty highlight),
+  // lift lines green when running, amber dashes on hold, blue dashes opening later, dark dots closed (the map draws every lift in red)
+  const RUN_STATUS = {
+    closed: { stroke: false, fill: true, fillColor: '#5b6b7c', fillOpacity: 0.5 },
+    groomed: { stroke: true, color: '#5b2fb8', weight: 2, opacity: 1, fill: true, fillColor: '#b69bff', fillOpacity: 0.5 },
+  };
+  const LIFT_STATUS = {
+    open: { stroke: true, color: '#1f9d55', opacity: 0.85, weight: 5, fill: false },
+    hold: { stroke: true, color: '#e0a100', opacity: 0.95, weight: 5, dashArray: '9 6', fill: false },
+    scheduled: { stroke: true, color: '#0b63ce', opacity: 0.8, weight: 4, dashArray: '9 6', fill: false },
+    closed: { stroke: true, color: '#1d2733', opacity: 0.85, weight: 4, dashArray: '1 8', lineCap: 'round', fill: false },
+  };
+  function baseStyle(name) {
+    const st = statusOn && runState(name);
+    if (st && !st.open) return RUN_STATUS.closed;
+    if (st?.groomed) return RUN_STATUS.groomed;
+    return levelsOn.has(RUNS[name].level) ? LEVEL_STYLE[RUNS[name].level] : IDLE;
+  }
+  function liftBase(name) {
+    const st = statusOn && liftState(name);
+    return st ? LIFT_STATUS[st.kind] : LIFT_IDLE;
+  }
 
   // A rotated box around a line of text. (x, y) is the left end of the baseline.
   // `lead` extends the box to the left to cover the difficulty symbol printed before the name.
@@ -880,20 +984,20 @@ function tripSeasonHtml(s, d) {
       for (const [id, d] of (R.maps ? Object.entries(lift.maps || {}) : [[cur.id, lift]])) {
         const m = MAP_BY_ID[id];
         if (!m) continue;
-        for (const pts of d.lines) spot.lines.push(Object.assign(L.polyline(pts.map(p => ll(p[0], p[1], m.ox)), { ...LIFT_IDLE, renderer, interactive: true }), { mapId: id }));
+        for (const pts of d.lines) spot.lines.push(Object.assign(L.polyline(pts.map(p => ll(p[0], p[1], m.ox)), { ...liftBase(lift.name), renderer, interactive: true }), { mapId: id }));
         for (const l of d.labels) spot.boxes.push(Object.assign(L.polygon(textBox(l.x, l.y, l.w, l.h, l.rot, 2, 0, m.ox), { ...IDLE, renderer, interactive: true }), { mapId: id }));
       }
       for (const layer of [...spot.lines, ...spot.boxes]) {
         layer.on('click', e => { L.DomEvent.stopPropagation(e); openLift(lift.name); });
         if (!isTouch) {
           layer.on('mouseover', () => { showLiftHover(lift.name); if (selectedLift !== lift.name) styleLift(lift.name, LIFT_HOVER, HOVER); });
-          layer.on('mouseout', () => { hideHover(); if (selectedLift !== lift.name) styleLift(lift.name, LIFT_IDLE, IDLE); });
+          layer.on('mouseout', () => { hideHover(); if (selectedLift !== lift.name) styleLift(lift.name, liftBase(lift.name), IDLE); });
         }
         layer.addTo(map);
       }
     }
     for (const l of labels) {
-      const poly = L.polygon(labelShapes(l), { ...IDLE, renderer, interactive: true });
+      const poly = L.polygon(labelShapes(l), { ...baseStyle(l.name), renderer, interactive: true });
       poly.on('click', e => { L.DomEvent.stopPropagation(e); openRun(l.name); });
       if (!isTouch) {
         poly.on('mouseover', () => { showHover(l.name); if (selected !== l.name) setStyle(l.name, HOVER); });
@@ -959,20 +1063,21 @@ function tripSeasonHtml(s, d) {
   }
   const setStyle = (name, style) => hotspots[name].forEach(p => p.setStyle({ dashArray: null, ...style }));
   const boundsOf = name => L.featureGroup(here(hotspots[name])).getBounds();
-  const styleLift = (name, line, box) => { liftSpots[name].lines.forEach(p => p.setStyle(line)); liftSpots[name].boxes.forEach(p => p.setStyle(box)); };
+  const styleLift = (name, line, box) => { liftSpots[name].lines.forEach(p => p.setStyle({ dashArray: null, lineCap: 'round', ...line })); liftSpots[name].boxes.forEach(p => p.setStyle(box)); };
   const liftBounds = name => L.featureGroup(here([...liftSpots[name].lines, ...liftSpots[name].boxes])).getBounds();
 
   // ---------- Hover card (desktop) ----------
   function showHover(name) {
-    const r = RUNS[name], d = r.diff;
+    const r = RUNS[name], d = r.diff, st = runState(name);
+    const today = st ? (st.open ? (st.groomed ? 'Groomed today · ' : '') : 'Closed today · ') : '';
     $('hovercard').innerHTML = `${signIcon(d.icon, d.color)}<div><div class="hc-name">${esc(name)}</div>
-      <div class="hc-meta">${d.label} · ${areaName(r.area)}${r.run?.lengthM ? ' · ' + fmtLen(r.run.lengthM) : ''}</div></div>`;
+      <div class="hc-meta">${today}${d.label} · ${areaName(r.area)}${r.run?.lengthM ? ' · ' + fmtLen(r.run.lengthM) : ''}</div></div>`;
     $('hovercard').hidden = false;
   }
   function showLiftHover(name) {
-    const l = LIFTS[name];
+    const l = LIFTS[name], st = liftState(name);
     $('hovercard').innerHTML = `<span class="lift-ic">${liftIcon(l)}</span><div><div class="hc-name">${esc(name)}</div>
-      <div class="hc-meta">${cap(liftKind(l))}${l.verticalM ? ' · ' + fmtFt(l.verticalM) + ' rise' : ''}</div></div>`;
+      <div class="hc-meta">${st ? [st.label, waitText(st)].filter(Boolean).join(', ') + ' · ' : ''}${cap(liftKind(l))}${l.verticalM ? ' · ' + fmtFt(l.verticalM) + ' rise' : ''}</div></div>`;
     $('hovercard').hidden = false;
   }
   const hideHover = () => { $('hovercard').hidden = true; };
@@ -1006,7 +1111,7 @@ function tripSeasonHtml(s, d) {
 
   let selectedLift = null;
   function highlightLift(name) {
-    if (selectedLift && selectedLift !== name) styleLift(selectedLift, LIFT_IDLE, IDLE);
+    if (selectedLift && selectedLift !== name) styleLift(selectedLift, liftBase(selectedLift), IDLE);
     selectedLift = name;
     if (name) styleLift(name, LIFT_SELECTED, SELECTED);
   }
@@ -1165,6 +1270,7 @@ function tripSeasonHtml(s, d) {
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m0 0L7.5 7.5M12 3l4.5 4.5M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
             Share</button></div>
         <div class="diff">${signIcon(d.icon, d.color)}<span>${d.label}</span><span class="sub">· ${areaName(r.area)}</span></div>
+        ${runStatusHtml(name)}
         ${onMapsHtml(name)}
         ${compareButton(name)}`;
       if (run) {
@@ -1205,7 +1311,8 @@ function tripSeasonHtml(s, d) {
           <button class="share" data-share-lift="${esc(name)}">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m0 0L7.5 7.5M12 3l4.5 4.5M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
             Share</button></div>
-        <div class="diff lift-kind"><span class="lift-ic">${liftIcon(l)}</span><span>${cap(liftKind(l))}</span><span class="sub">· ${areaName(l.area)}</span></div>`;
+        <div class="diff lift-kind"><span class="lift-ic">${liftIcon(l)}</span><span>${cap(liftKind(l))}</span><span class="sub">· ${areaName(l.area)}</span></div>
+        ${liftStatusHtml(name)}`;
       if (l.photo) html += `<figure class="lift-photo">
           <img src="${esc(l.photo.src)}" width="${l.photo.w}" height="${l.photo.h}" alt="${esc(name)}" loading="lazy" onerror="this.closest('figure').remove()">
           <figcaption>Photo: ${esc(l.photo.credit)}, ${esc(l.photo.license)}, via <a href="${esc(l.photo.page)}" target="_blank" rel="noopener">${esc(l.photo.via || 'Wikimedia Commons')}</a></figcaption></figure>`;
@@ -1251,7 +1358,9 @@ function tripSeasonHtml(s, d) {
           Watch on YouTube</a>
         <a class="btn btn-outline" href="https://www.google.com/search?tbm=isch&q=${encodeURIComponent(yt.split('search_query=')[1] ? decodeURIComponent(yt.split('search_query=')[1]) : name)}" target="_blank" rel="noopener">${l.photo ? 'More photos' : 'Find photos'}</a>
         ${l.osmId ? `<a class="btn btn-outline" href="https://openskimap.org/?obj=${encodeURIComponent(l.osmId)}" target="_blank" rel="noopener">View on OpenSkiMap</a>` : ''}</div>
-        <p class="source">${R.liftSource} Saved ${liftsBuiltText}. This doesn’t show whether the lift is running today: check the resort for hours and wind holds.</p>`;
+        <p class="source">${R.liftSource} Saved ${liftsBuiltText}. ${R.status
+          ? `Today’s status and hours are from ${esc(R.name)}’s <a href="${esc(R.statusPage)}" target="_blank" rel="noopener">lift and terrain report</a>, checked every few minutes through the day; wind holds can come and go faster than that.`
+          : 'This doesn’t show whether the lift is running today: check the resort for hours and wind holds.'}</p>`;
       body.innerHTML = html;
     },
 
@@ -1260,10 +1369,54 @@ function tripSeasonHtml(s, d) {
         <p class="intro">Tap a lift here, or its line on the map, for what it is, how long the ride takes and what it serves.</p>
         ${AREAS.map(a => {
           const mine = ALL_LIFTS.filter(l => l.area === a.id);
-          return mine.length ? `<h3>${a.name}</h3><ul class="row-list">${mine.map(l => `<li><button class="row" data-lift="${esc(l.name)}"><span class="icon lift-ic">${liftIcon(l)}</span>
-            <span class="name">${esc(l.name)}<span class="sub lift-sub">${cap(liftKind(l))}</span></span><span class="meta">${l.verticalM ? fmtFt(l.verticalM) + ' rise' : ''}</span></button></li>`).join('')}</ul>` : '';
+          return mine.length ? `<h3>${a.name}</h3><ul class="row-list">${mine.map(l => { const st = liftState(l.name); return `<li><button class="row" data-lift="${esc(l.name)}"><span class="icon lift-ic">${liftIcon(l)}</span>
+            <span class="name">${esc(l.name)}<span class="sub lift-sub">${cap(liftKind(l))}</span></span><span class="meta">${st ? liftPill(st) : ''}${l.verticalM ? fmtFt(l.verticalM) + ' rise' : ''}</span></button></li>`; }).join('')}</ul>` : '';
         }).join('')}
-        <p class="source">${ALL_LIFTS.length} lifts. Small beginner carpets aren’t listed.</p>`;
+        <p class="source">${ALL_LIFTS.length} lifts. Small beginner carpets aren’t listed.${statusToday() ? ` Lift status: ${statusNote()}.` : ''}</p>`;
+    },
+
+    status() {
+      const s = statusToday();
+      const head = `<h2>Open today</h2>`;
+      if (!s) {
+        body.innerHTML = `${head}<p class="empty">${statusNote()}${status ? ' The resort usually posts it before the lifts open; it shows here a few minutes later.' : ''}
+          Meanwhile, <a href="${esc(R.statusPage)}" target="_blank" rel="noopener">check ${esc(R.name)}’s own report</a>.</p>`;
+        return;
+      }
+      const lifts = ALL_LIFTS.map(l => ({ l, st: liftState(l.name) })).filter(x => x.st);
+      const runs = ALL.map(r => ({ r, st: runState(r.name) })).filter(x => x.st);
+      const groomed = runs.filter(x => x.st.open && x.st.groomed);
+      const nOpen = list => list.filter(x => (x.st.kind ? x.st.kind === 'open' : x.st.open)).length;
+      const liftRow = ({ l, st }) => `<li><button class="row" data-lift="${esc(l.name)}"><span class="icon lift-ic">${liftIcon(l)}</span>
+        <span class="name">${esc(l.name)}${liftHours(st) ? `<span class="sub lift-sub">${liftHours(st)}</span>` : ''}</span><span class="meta">${liftPill(st)}</span></button></li>`;
+      // The longest line right now, or a word that the resort isn't saying
+      const waiting = lifts.filter(x => waitOf(x.st) != null).sort((a, b) => b.st.wait - a.st.wait);
+      const waitLine = !nOpen(lifts) ? ''
+        : waiting.length ? `<p class="st-waits">${waiting[0].st.wait > 0 ? `Longest wait now: <strong>${waiting[0].st.wait} min</strong> at ${esc(waiting[0].l.name)}.` : 'No waits at any lift right now.'}
+            ${waiting.length > 1 ? ` Typical: ${waiting.map(x => x.st.wait)[waiting.length >> 1]} min.` : ''}</p>`
+        : `<p class="st-waits sub">${esc(R.name)}’s report has no lift wait times right now. They show here when it does.</p>`;
+      body.innerHTML = `${head}
+        <p class="intro">${statusNote()}, from ${esc(R.name)}’s <a href="${esc(R.statusPage)}" target="_blank" rel="noopener">lift and terrain report</a>.</p>
+        <div class="st-sum">
+          <div><strong>${nOpen(lifts)}<small>/${lifts.length}</small></strong><span>lifts open</span></div>
+          <div><strong>${nOpen(runs)}<small>/${runs.length}</small></strong><span>runs open</span></div>
+          <div><strong>${groomed.length}</strong><span>groomed</span></div>
+        </div>
+        ${waitLine}
+        <button class="btn btn-outline btn-sm st-map" data-status-map aria-pressed="${statusOn}">${statusOn ? '✓ Showing on the map' : 'Show on the map'}</button>
+        ${statusOn ? `<ul class="st-key">
+          <li><i class="k-open"></i>Lift open</li><li><i class="k-hold"></i>On hold</li><li><i class="k-closed"></i>Lift closed</li>
+          <li><i class="k-groomed"></i>Groomed run</li><li><i class="k-shut"></i>Closed run</li></ul>` : ''}
+        <h3>Lifts</h3>
+        ${AREAS.map(a => {
+          const mine = lifts.filter(x => x.l.area === a.id);
+          return mine.length ? `<h4>${a.name}</h4><ul class="row-list">${mine.map(liftRow).join('')}</ul>` : '';
+        }).join('')}
+        <h3>Groomed today</h3>
+        ${groomed.length ? `<ul class="row-list">${groomed.map(({ r }) => `<li><button class="row" data-run="${esc(r.name)}">${iconFor(r)}
+          <span class="name">${esc(r.name)}</span><span class="meta">${areaName(r.area)}${r.run?.lengthM ? ' · ' + fmtLen(r.run.lengthM) : ''}</span></button></li>`).join('')}</ul>`
+          : '<p class="empty">No runs groomed in today’s report yet.</p>'}
+        <p class="source">Read off the resort’s report every few minutes from 5am to 5pm ${esc(R.name)} time, so it can lag the mountain a little; wind holds come and go faster. Unofficial: on the mountain, the resort’s signs and ski patrol have the final word.</p>`;
     },
 
     suggest() {
@@ -1297,6 +1450,9 @@ function tripSeasonHtml(s, d) {
         <div class="list-controls">
           <div class="chips">${Object.entries(LEVELS).map(([k, v]) =>
             `<button class="chip" data-toggle-level="${k}" aria-pressed="${s.levels.has(k)}">${signIcon(v.icon, v.color)}${v.sign}</button>`).join('')}</div>
+          ${statusToday() ? `<div class="chips">
+            <button class="chip" data-toggle-list="open" aria-pressed="${s.open}">Open now</button>
+            <button class="chip" data-toggle-list="groomed" aria-pressed="${s.groomed}">Groomed today</button></div>` : ''}
           <div class="line">
             <select data-set-list="peak" aria-label="${T.area}">${['any', ...AREAS.map(a => a.id)].map(p =>
               `<option value="${p}" ${s.peak === p ? 'selected' : ''}>${p === 'any' ? T.allAreas : areaName(p)}</option>`).join('')}</select>
@@ -1305,8 +1461,8 @@ function tripSeasonHtml(s, d) {
           </div>
         </div>
         <p class="count">${rows.length} run${rows.length === 1 ? '' : 's'}</p>
-        <ul class="row-list">${rows.map(r => `<li><button class="row" data-run="${esc(r.name)}">${iconFor(r)}
-          <span class="name">${esc(r.name)}</span><span class="meta">${areaName(r.area)}${SORTS[s.sort].meta(r)}</span></button></li>`).join('')}</ul>`;
+        <ul class="row-list">${rows.map(r => { const st = runState(r.name); return `<li><button class="row${st && !st.open ? ' row-shut' : ''}" data-run="${esc(r.name)}">${iconFor(r)}
+          <span class="name">${esc(r.name)}${st ? `<span class="sub lift-sub">${st.open ? (st.groomed ? 'Open · groomed today' : 'Open') : 'Closed today'}</span>` : ''}</span><span class="meta">${areaName(r.area)}${SORTS[s.sort].meta(r)}</span></button></li>`; }).join('')}</ul>`;
     },
 
     peaks() {
@@ -1604,7 +1760,7 @@ function tripSeasonHtml(s, d) {
   }
 
   // ---------- All runs ----------
-  const listState = { levels: new Set(), peak: 'any', sort: 'az' };
+  const listState = { levels: new Set(), peak: 'any', sort: 'az', open: false, groomed: false }; // open, groomed: by today's report
   const SORTS = {
     az: { label: 'Name', key: r => r.name, asc: true, meta: r => (r.run?.lengthM ? ' · ' + fmtLen(r.run.lengthM) : '') },
     length: { label: 'Longest', key: r => r.run?.lengthM ?? -1, meta: r => (r.run?.lengthM ? ' · ' + fmtLen(r.run.lengthM) : '') },
@@ -1613,7 +1769,9 @@ function tripSeasonHtml(s, d) {
   };
   function filteredRuns(s) {
     const sort = SORTS[s.sort];
-    return ALL.filter(r => (!s.levels.size || s.levels.has(r.level)) && (s.peak === 'any' || r.area === s.peak))
+    const today = statusToday() && (s.open || s.groomed);
+    return ALL.filter(r => (!s.levels.size || s.levels.has(r.level)) && (s.peak === 'any' || r.area === s.peak) &&
+        (!today || (st => st && st.open && (!s.groomed || st.groomed))(runState(r.name))))
       .sort((a, b) => sort.asc ? byName(a.name, b.name) : sort.key(b) - sort.key(a) || byName(a.name, b.name));
   }
 
@@ -1847,6 +2005,16 @@ function tripSeasonHtml(s, d) {
       return keepScroll(() => VIEWS.suggest());
     }
     if (t.dataset.action === 'reshuffle') { suggestState.shuffle++; return keepScroll(() => VIEWS.suggest()); }
+    if (t.dataset.toggleList) {
+      listState[t.dataset.toggleList] = !listState[t.dataset.toggleList];
+      return keepScroll(() => VIEWS.list());
+    }
+    if (t.hasAttribute('data-status-map')) {
+      statusOn = !statusOn;
+      try { localStorage.setItem(STATUS_MAP_KEY, statusOn ? '1' : '0'); } catch { /* private browsing */ }
+      restyleStatus();
+      return keepScroll(renderTop);
+    }
     if (t.dataset.toggleLevel) {
       const k = t.dataset.toggleLevel;
       listState.levels.has(k) ? listState.levels.delete(k) : listState.levels.add(k);
@@ -1986,6 +2154,14 @@ function tripSeasonHtml(s, d) {
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') showTripChip(); });
   // The USDA can take a few seconds, so ask early: the readings are usually in by the time Weather is opened
   setTimeout(warmUsda, 1500);
+  // Today's lift status: now, then again every 5 minutes while the page is looked at (a new copy is published
+  // about that often), and as soon as it is looked at again after a while away
+  if (R.status) {
+    loadStatus();
+    const stale = gap => document.visibilityState === 'visible' && Date.now() - statusAt > gap;
+    setInterval(() => { if (stale(5 * 60e3 - 5e3)) loadStatus(); }, 30e3);
+    document.addEventListener('visibilitychange', () => { if (stale(60e3)) loadStatus(); else if (document.visibilityState === 'visible') statusChanged(); });
+  }
 
   route();
   window.APP = { get map() { return map; }, get cur() { return cur; }, MAPS, RUNS, LIFTS, openRun, openLift, showView, switchMap, levelsOn }; // handy for debugging in the console

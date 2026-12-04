@@ -10,3 +10,6 @@ tools/out/
 # Build-tool dependencies for tools/build_zermatt.mjs (installed with npm i --no-save)
 node_modules/
 package-lock.json
+
+# Lift and grooming status: fetched and published by .github/workflows/status.yml, never committed
+public/data/*-status.json

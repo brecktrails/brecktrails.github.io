@@ -17,6 +17,10 @@ window.RESORT = {
 
   data: 'data/breck.json', // built by tools/extract.html; run stats refreshed by tools/build_breck.mjs
   lifts: 'data/breck-lifts.json', // built by tools/build_lifts.mjs
+  // Today's lift status and grooming, read off the resort's own report every 5 minutes through the ski day
+  // by .github/workflows/status.yml (tools/fetch_status.mjs). Not in the repo: the workflow publishes it.
+  status: 'data/breck-status.json',
+  statusPage: 'https://www.breckenridge.com/the-mountain/mountain-conditions/terrain-and-lift-status.aspx',
   liftSource: 'Seats and vertical rise are from the lift table on the official trail map. Other figures are from OpenSkiMap (© OpenStreetMap contributors), with years, builders and gaps filled from skiresort.info.',
   map: {
     small: 'trailmap-small.jpg', sharp: 'trailmap.jpg',

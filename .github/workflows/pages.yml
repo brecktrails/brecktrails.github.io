@@ -26,6 +26,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
+      # Lift and grooming status isn't committed (the "Lift and grooming status" workflow publishes it):
+      # carry the copy that is live now over to this deploy, so publishing a change doesn't drop it
+      - name: Keep the live status file
+        run: curl -fsS --max-time 20 -o public/data/breck-status.json https://brecktrails.github.io/data/breck-status.json || echo "No live status file to keep"
       - uses: actions/upload-pages-artifact@v3
         with:
           path: public

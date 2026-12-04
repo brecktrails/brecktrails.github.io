@@ -642,3 +642,41 @@ select {
 .trip-table thead th { white-space: nowrap; }
 .trip-table a { color: var(--accent); text-decoration: none; }
 .trip-table .trip-here { font-weight: 750; }
+
+/* Open today: lift status and grooming from the resort's report */
+.st {
+  display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px 2px 7px; border-radius: 999px;
+  font-size: 12px; font-weight: 650; white-space: nowrap; color: var(--st); background: color-mix(in srgb, var(--st) 13%, transparent);
+}
+.st::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.st-open { --st: var(--green); }
+.st-hold { --st: #b77f00; }
+.st-scheduled { --st: var(--accent); }
+.st-closed { --st: var(--red); }
+.st-groomed { --st: #6a3fc1; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .st-groomed { --st: #b69bff; } :root:not([data-theme="light"]) .st-hold { --st: #f0b62e; } }
+:root[data-theme="dark"] .st-groomed { --st: #b69bff; }
+:root[data-theme="dark"] .st-hold { --st: #f0b62e; }
+.status-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 10px 0 4px; font-size: 14px; }
+.status-line .sub { font-size: 12px; }
+.row .meta .st { margin-right: 8px; vertical-align: 1px; }
+.row-shut .name, .row-shut .icon { opacity: .55; }
+.list-controls .chips + .chips { margin-top: 8px; }
+.st-sum { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 12px 0; }
+.st-sum div { display: flex; flex-direction: column; padding: 10px 12px; border-radius: 12px; background: var(--bg); }
+.st-sum strong { font-size: 26px; line-height: 1.1; }
+.st-sum small { font-size: 15px; color: var(--muted); font-weight: 600; }
+.st-sum span { font-size: 12px; color: var(--muted); }
+.st-map { margin: 4px 0 8px; }
+.st-map[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }
+.st-key { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 4px 0 8px; padding: 0; list-style: none; font-size: 12px; color: var(--muted); }
+.st-key li { display: flex; align-items: center; gap: 6px; }
+.st-key i { display: inline-block; width: 18px; height: 0; border-top: 4px solid; border-radius: 2px; }
+.st-key .k-open { border-color: #1f9d55; }
+.st-key .k-hold { border-color: #e0a100; border-top-style: dashed; }
+.st-key .k-closed { border-color: #1d2733; border-top-style: dotted; }
+.st-key .k-groomed, .st-key .k-shut { height: 10px; border: 1.5px solid #5b2fb8; background: #b69bffaa; }
+.st-key .k-shut { border: 0; background: #5b6b7c88; }
+.status-line .st-wait { font-weight: 650; }
+.st-waits { margin: 0 0 12px; font-size: 14px; }
+.st-waits.sub { font-size: 13px; }
