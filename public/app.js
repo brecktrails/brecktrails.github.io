@@ -1,5 +1,5 @@
 // Trail explorer: a resort's official trail map with tappable run names, plus tools for first-time visitors.
-// One copy of this file serves every resort. Each resort has a page (breck/, zermatt/, pila/, copper/,
+// One copy of this file serves every resort. Each resort has a page (breck/, zermatt/, pila/, courmayeur/, copper/,
 // steamboat/) that loads its settings from resorts/<id>.js into window.RESORT, then this file. A resort's data file holds:
 //   labels: where each run name or number is printed on the map (PDF points, origin top-left)
 //   runs:   OpenSkiMap details for each run that could be matched, as of the day the file was built.

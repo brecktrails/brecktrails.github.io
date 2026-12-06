@@ -1,7 +1,7 @@
 // Builds public/data/<resort>-lifts.json: every lift on the trail map, where its line is drawn on the map
 // (so it can be tapped), its details, and the runs you can reach from the top.
 //
-// Run from the project folder:  node tools/build_lifts.mjs breck|zermatt|pila|copper|steamboat [--fetch]
+// Run from the project folder:  node tools/build_lifts.mjs breck|zermatt|pila|copper|steamboat|courmayeur [--fetch]
 // One-time setup, inputs and PDFs are the same as for tools/build_zermatt.mjs (see the README).
 //
 // Where each part comes from:
@@ -311,7 +311,8 @@ for (const lift of T.lifts) {
   const tops = [...osm.tops, ...(lift.stops || [])];
   const bottomM = lift.bottomM ?? osm.bottomM;
   const ref = REF[lift.name] || {};
-  const pick = k => lift[k] ?? table[k] ?? osm[k] ?? ref[k] ?? null;
+  // A lift's ignoreOsm lists figures OpenSkiMap has wrong for it (Courmayeur's Val Veny gondola)
+  const pick = k => lift[k] ?? table[k] ?? (lift.ignoreOsm?.includes(k) ? null : osm[k]) ?? ref[k] ?? null;
   const type = pick('type'), lengthM = pick('lengthM'), detachable = pick('detachable');
   // No published ride time: length over a typical line speed for this kind of lift, in meters a second
   let rideSec = pick('rideSec'), rideEstimated = false;
