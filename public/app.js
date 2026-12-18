@@ -147,7 +147,7 @@ document.body.innerHTML = `
         </a>
         <div class="search">
           <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="m20 20-4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-          <input id="search" type="search" placeholder="${T.search}" autocomplete="off" aria-label="Find a run or lift">
+          <input id="search" type="search" placeholder="${T.search}" autocomplete="off" aria-label="${T.search.replace(/…$/, '')}">
           <ul id="results" class="results" role="listbox" hidden></ul>
         </div>
         <a class="official" id="official-link" href="${MAP_LIST[0].official || R.map.official}" target="_blank" rel="noopener">Official map ↗</a>
@@ -165,6 +165,9 @@ document.body.innerHTML = `
         ${R.status ? `<button class="tool" data-open="status">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="m7.5 12.5 3 3 6-6.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
           Open today <span id="status-chip" class="badge" hidden></span></button>` : ''}
+        ${R.dining ? `<button class="tool" data-open="dining">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3v7.5M4.5 3v5a2.5 2.5 0 0 0 5 0V3M7 10.5V21M17.5 21V3c-2.2 1.2-3.5 4-3.5 7.5 0 1.7.9 2.5 2 2.5h1.5" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          Dining</button>` : ''}
         <button class="tool" data-open="compare">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16M17 4v16M3 8h8M13 16h8" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
           Compare <span id="cmp-count" class="badge" hidden></span></button>
@@ -712,12 +715,14 @@ function tripSeasonHtml(s, d) {
 }
 
 (async function main() {
-  const [data, VAIL, liftData] = await Promise.all([
+  const [data, VAIL, liftData, dineData] = await Promise.all([
     fetch(BASE + R.data).then(r => r.json()),
     R.lifts ? fetch(BASE + R.lifts).then(r => r.json()).catch(() => ({ lifts: [] })) : { lifts: [] },
     // Signature Vail runs for the "Compared to Vail" section (built by tools/build_vail.mjs); optional
     fetch(BASE + 'data/vail.json').then(r => r.json()).then(d => d.runs).catch(() => ({})),
-  ]).then(([d, lifts, vail]) => [d, vail, lifts]);
+    // Restaurants (written by hand from the resort's dining pages); optional
+    R.dining ? fetch(BASE + R.dining).then(r => r.json()).catch(() => ({ places: [] })) : { places: [] },
+  ]).then(([d, lifts, vail, dine]) => [d, vail, lifts, dine]);
   const { labels, runs } = data;
   // Every map has its own stretch of the one Leaflet canvas (ox: how far along), far enough from the next
   // that two are never on screen together. Sizes are in the data file: per map, or one for the whole file.
@@ -789,7 +794,19 @@ function tripSeasonHtml(s, d) {
   // Lifts that drop you at the top of a run, for the run's own panel
   const liftsTo = name => ALL_LIFTS.filter(l => l.runs.top.includes(name));
 
-  // ---------- Today's lift status and grooming ----------
+  // ---------- Dining ----------
+  // Restaurants on the mountain and at the bases, from R.dining (public/data/<resort>-dining.json, written by hand
+  // from the resort's own dining and hours pages). Menus are the resort's PDFs; reviews open on Google Maps and Yelp.
+  const PLACES = dineData.places || [];
+  const PLACE = Object.fromEntries(PLACES.map(p => [p.name, p]));
+  const DINE_GROUPS = dineData.groups || [];
+  const MEALS = { breakfast: 'Breakfast', lunch: 'Lunch', apres: 'Après & bar', coffee: 'Coffee', dinner: 'Dinner' };
+  const dineChecked = dineData.checked ? new Date(dineData.checked + 'T12:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '';
+  const shortName = p => p.short || p.name;
+  const placeWhere = p => (p.where === 'base' ? areaName(p.area) + ' base' : areaName(p.area) + ', on the mountain');
+  const dineIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3v7.5M4.5 3v5a2.5 2.5 0 0 0 5 0V3M7 10.5V21M17.5 21V3c-2.2 1.2-3.5 4-3.5 7.5 0 1.7.9 2.5 2 2.5h1.5" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const reviewQuery = p => encodeURIComponent(`${p.name} ${R.name} CO`);
+
   // Read off the resort's own report every 5 minutes through the ski day by .github/workflows/status.yml
   // (tools/fetch_status.mjs) and published with the site. Only today's report counts: yesterday's open lifts
   // say nothing about today, so before the first report of the morning nothing shows.
@@ -836,6 +853,28 @@ function tripSeasonHtml(s, d) {
     if (!st) return statusToday() ? '' : `<div class="status-line"><span class="sub">${statusNote()}</span></div>`;
     return `<div class="status-line">${pill(st.open ? 'open' : 'closed', st.open ? 'Open' : 'Closed')}${st.groomed ? pill('groomed', 'Groomed today') : ''}<span class="sub">${statusNote()}</span></div>`;
   }
+  // A restaurant's hours today, and whether it is open right now. Only on a day the resort has posted a lift report
+  // (so in season, on a day the mountain runs), and only when a lift up to it is running: restaurants open with their peak.
+  function dineToday(p) {
+    if (!p.open) return null;
+    const now = new Date();
+    const wd = new Date(now.toLocaleString('en-US', { timeZone: TZ })).getDay(); // 0 = Sunday, at the resort
+    const [from, to] = p.open[2]?.[wd] || p.open;
+    return { from, to, text: `${clockOf(from)}–${clockOf(to)}` };
+  }
+  function dineState(p) {
+    const t = dineToday(p);
+    if (!t || !R.status || !statusToday()) return null;
+    if (p.liftTicket) {
+      const lifts = (p.lifts || []).map(liftState).filter(Boolean);
+      if (lifts.length && !lifts.some(st => st.kind !== 'closed')) return { kind: 'closed', label: 'Lifts to it closed today' };
+    }
+    const hm = new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: TZ });
+    if (hm < t.from) return { kind: 'scheduled', label: 'Opens ' + clockOf(t.from) };
+    if (hm >= t.to) return { kind: 'closed', label: 'Closed for the day' };
+    return { kind: 'open', label: 'Open until ' + clockOf(t.to) };
+  }
+
   // Open lifts and groomed runs on the map, when switched on in the "Open today" panel (remembered in this browser)
   const STATUS_MAP_KEY = 'status-map:' + R.id;
   let statusOn = false;
@@ -860,7 +899,7 @@ function tripSeasonHtml(s, d) {
     const view = stack[stack.length - 1];
     // Redraw the panel if it shows status, unless someone is typing or choosing in it
     const busy = document.activeElement?.closest?.('#panel') && document.activeElement.matches('input, select, textarea');
-    if (view && !busy && ['status', 'lift', 'run', 'lifts', 'list'].includes(view.type)) keepScroll(renderTop);
+    if (view && !busy && ['status', 'lift', 'run', 'lifts', 'list', 'dining', 'dine'].includes(view.type)) keepScroll(renderTop);
   }
   // Puts every run and lift back to how it looks when not selected (status, difficulty highlight, or nothing)
   function restyleStatus() {
@@ -874,13 +913,15 @@ function tripSeasonHtml(s, d) {
   // #trip shows the map with "My trip" open (just the map where there is no trip to show)
   const BY_SLUG = Object.fromEntries(ALL.map(r => [slugOf(r.name), r.name]));
   const LIFT_BY_SLUG = Object.fromEntries(ALL_LIFTS.map(l => [slugOf(l.name), l.name]));
+  const DINE_BY_SLUG = Object.fromEntries(PLACES.map(p => [slugOf(p.name), p.name]));
   let mapReady = false;
   function route() {
     const runName = BY_SLUG[decodeURIComponent(location.hash.match(/^#run\/(.+)$/)?.[1] || '')];
     const liftName = LIFT_BY_SLUG[decodeURIComponent(location.hash.match(/^#lift\/(.+)$/)?.[1] || '')];
+    const dineName = DINE_BY_SLUG[decodeURIComponent(location.hash.match(/^#dine\/(.+)$/)?.[1] || '')];
     const mapId = location.hash.match(/^#map\/(.+)$/)?.[1];
     const trip = location.hash === '#trip';
-    const showMap = location.hash === '#map' || trip || !!MAP_BY_ID[mapId] || !!runName || !!liftName;
+    const showMap = location.hash === '#map' || trip || !!MAP_BY_ID[mapId] || !!runName || !!liftName || !!dineName;
     $('landing').hidden = showMap;
     $('app').hidden = !showMap;
     document.body.style.overflow = showMap ? 'hidden' : '';
@@ -889,6 +930,7 @@ function tripSeasonHtml(s, d) {
     if (MAP_BY_ID[mapId]) switchMap(mapId);
     if (runName && selected !== runName) { showView({ type: 'run', name: runName }); flyToRun(runName); }
     if (liftName && selectedLift !== liftName) { showView({ type: 'lift', name: liftName }); flyToLift(liftName); }
+    if (dineName && selectedDine !== dineName) { showView({ type: 'dine', name: dineName }); flyToDine(dineName); }
     if (trip && tripOn() && stack[stack.length - 1]?.type !== 'trip') showView({ type: 'trip' });
   }
   window.addEventListener('hashchange', route);
@@ -900,6 +942,20 @@ function tripSeasonHtml(s, d) {
   const ll = (x, y, ox = 0) => [-y, x + ox]; // PDF point -> Leaflet lat/lng (CRS.Simple, y flipped); ox: the map's place on the canvas
   const hotspots = {}; // run name -> polygons
   const liftSpots = {}; // lift name -> { lines: the lift's line on the map, boxes: its name where the map prints it }
+  const dineSpots = {}; // restaurant (or group) name -> its name plate on the map
+  // A name plate counts a tap inside it (give or take a few pixels), not the wider allowance runs get for a finger:
+  // the base plates stack restaurant names one line apart, and that allowance would reach the next line
+  const Plate = L.Polygon.extend({
+    _containsPoint(p) {
+      const ring = this._parts[0];
+      if (!ring) return false;
+      const b = L.bounds(ring);
+      return p.x >= b.min.x - 3 && p.x <= b.max.x + 3 && p.y >= b.min.y - 2 && p.y <= b.max.y + 2;
+    },
+  });
+  // Restaurant plates are outlined while a dining panel is open, so they are easy to find
+  const DINE_SHOW = { stroke: true, color: '#c2410c', weight: 2, opacity: 0.9, fill: true, fillColor: '#fb923c', fillOpacity: 0.18 };
+  const dineBase = () => (['dining', 'dine'].includes(stack[stack.length - 1]?.type) ? DINE_SHOW : IDLE);
   const LIFT_IDLE = { stroke: true, opacity: 0, weight: 10, fill: false };
   const LIFT_HOVER = { stroke: true, color: '#0b63ce', opacity: 0.55, weight: 7, fill: false };
   const LIFT_SELECTED = { stroke: true, color: '#ffd400', opacity: 0.85, weight: 8, fill: false };
@@ -996,6 +1052,22 @@ function tripSeasonHtml(s, d) {
         layer.addTo(map);
       }
     }
+    // Restaurant name plates printed on the map: one restaurant each, or a group of them (a hotel with several)
+    for (const p of [...PLACES.filter(x => x.box), ...DINE_GROUPS.map(g => ({ ...g, isGroup: true }))]) {
+      const [x0, y0, x1, y1] = p.box, ox = MAPS[0].ox;
+      const poly = new Plate([ll(x0, y0, ox), ll(x1, y0, ox), ll(x1, y1, ox), ll(x0, y1, ox)], { ...dineBase(), renderer, interactive: true });
+      poly.mapId = MAPS[0].id;
+      poly.on('click', e => {
+        L.DomEvent.stopPropagation(e);
+        if (p.isGroup) showView({ type: 'dining', group: p.name }); else openDine(p.name);
+      });
+      if (!isTouch) {
+        poly.on('mouseover', () => { showDineHover(p); if (selectedDine !== p.name) poly.setStyle(HOVER); });
+        poly.on('mouseout', () => { hideHover(); if (selectedDine !== p.name) poly.setStyle(dineBase()); });
+      }
+      poly.addTo(map);
+      dineSpots[p.name] = poly;
+    }
     for (const l of labels) {
       const poly = L.polygon(labelShapes(l), { ...baseStyle(l.name), renderer, interactive: true });
       poly.on('click', e => { L.DomEvent.stopPropagation(e); openRun(l.name); });
@@ -1080,6 +1152,12 @@ function tripSeasonHtml(s, d) {
       <div class="hc-meta">${st ? [st.label, waitText(st)].filter(Boolean).join(', ') + ' · ' : ''}${cap(liftKind(l))}${l.verticalM ? ' · ' + fmtFt(l.verticalM) + ' rise' : ''}</div></div>`;
     $('hovercard').hidden = false;
   }
+  function showDineHover(p) {
+    const meta = p.isGroup ? PLACES.filter(x => x.group === p.name).map(shortName).join(', ')
+      : [dineState(p)?.label, [p.service, p.cuisine].filter(Boolean).join(' · '), placeWhere(p)].filter(Boolean).join(' · ');
+    $('hovercard').innerHTML = `<span class="dine-ic">${dineIcon}</span><div><div class="hc-name">${esc(p.name)}</div><div class="hc-meta">${esc(meta)}</div></div>`;
+    $('hovercard').hidden = false;
+  }
   const hideHover = () => { $('hovercard').hidden = true; };
 
   // ---------- Selection ----------
@@ -1107,6 +1185,21 @@ function tripSeasonHtml(s, d) {
     const jumped = showOn(hotspots[name]); // onto another map: no gliding across
     map.flyTo(boundsOf(name).getCenter(), Math.max(map.getZoom(), 0.5), jumped ? { animate: false } : { duration: 0.6 });
     if (jumped) keepClearOfPanel(name); else map.once('moveend', () => keepClearOfPanel(name));
+  }
+
+  let selectedDine = null;
+  function highlightDine(name) {
+    selectedDine = name;
+    for (const [n, poly] of Object.entries(dineSpots)) poly.setStyle(n === name ? SELECTED : dineBase());
+    dineSpots[name]?.bringToFront();
+  }
+  function flyToDine(name) {
+    const poly = dineSpots[name] || dineSpots[PLACE[name]?.group];
+    if (!poly) return;
+    const jumped = showOn([poly]), c = poly.getBounds().getCenter();
+    map.flyTo(c, Math.max(map.getZoom(), 1.25), jumped ? { animate: false } : { duration: 0.6 });
+    const clear = () => keepClearOfPanel(name, poly.getBounds());
+    if (jumped) clear(); else map.once('moveend', clear);
   }
 
   let selectedLift = null;
@@ -1195,7 +1288,8 @@ function tripSeasonHtml(s, d) {
     document.querySelectorAll('.tool[data-open]').forEach(b => b.setAttribute('aria-current', b.dataset.open === view.type));
     highlightRun(view.type === 'run' ? view.name : null);
     highlightLift(view.type === 'lift' ? view.name : null);
-    setHash(view.type === 'run' ? '#run/' + slugOf(view.name) : view.type === 'lift' ? '#lift/' + slugOf(view.name) : view.type === 'trip' ? '#trip' : mapHash());
+    if (map) highlightDine(view.type === 'dine' ? view.name : null);
+    setHash(view.type === 'run' ? '#run/' + slugOf(view.name) : view.type === 'lift' ? '#lift/' + slugOf(view.name) : view.type === 'dine' ? '#dine/' + slugOf(view.name) : view.type === 'trip' ? '#trip' : mapHash());
   }
   function back() {
     stack.pop();
@@ -1207,6 +1301,7 @@ function tripSeasonHtml(s, d) {
     document.body.classList.remove('panel-open');
     highlightRun(null);
     highlightLift(null);
+    if (map) highlightDine(null);
     document.querySelectorAll('.tool[data-open]').forEach(b => b.setAttribute('aria-current', 'false'));
     setHash(mapHash());
   }
@@ -1220,6 +1315,11 @@ function tripSeasonHtml(s, d) {
   function openLift(name, { from } = {}) {
     if (from) { saveScroll(); showView({ type: 'lift', name }, { push: true }); flyToLift(name); }
     else showView({ type: 'lift', name });
+  }
+
+  function openDine(name, { from } = {}) {
+    if (from) { saveScroll(); showView({ type: 'dine', name }, { push: true }); flyToDine(name); }
+    else { showView({ type: 'dine', name }); if (dineSpots[name]) keepClearOfPanel(name, dineSpots[name].getBounds()); }
   }
 
   // A part of a panel that waits on the USDA (Weather's snow station and season graph, My trip's snowpack):
@@ -1585,6 +1685,68 @@ function tripSeasonHtml(s, d) {
           <thead><tr><th></th>${rs.map((r, i) => `<th scope="col"><span class="swatch" style="background:${CMP_COLORS[i]}"></span>${esc(r.name)}</th>`).join('')}</tr></thead>
           <tbody>${table}</tbody></table></div>
         <p class="source">Bold = the most of that stat. Stats from OpenSkiMap.</p>`;
+    },
+
+    // Every restaurant, by peak; or just the ones in one building (a plate on the map that names a hotel)
+    dining(view) {
+      const s = dineState_, group = view.group;
+      const shown = PLACES.filter(p => (group ? p.group === group
+        : (s.where === 'all' || p.where === s.where) && (!s.meal || p.meals.includes(s.meal))));
+      const row = p => { const st = dineState(p), t = dineToday(p); return `<li><button class="row" data-dine="${esc(p.name)}"><span class="icon dine-ic">${dineIcon}</span>
+        <span class="name">${esc(p.name)}<span class="sub lift-sub">${esc(p.at)}</span></span>
+        <span class="meta">${st ? pill(st.kind, st.label) + '<br>' : ''}${esc([p.service, p.cuisine].filter(Boolean).join(' · '))}${!st && t ? '<br>' + t.text : ''}</span></button></li>`; };
+      const head = group
+        ? `<h2>${esc(group)}</h2><p class="intro">${esc(areaName(PLACES.find(p => p.group === group)?.area))} base. Tap a place for its hours, menu and reviews.</p>`
+        : `<h2>Dining</h2>
+          <p class="intro">Where to eat on the mountain and at the bases. Tap a restaurant here, or its name plate on the trail map (outlined in orange while this is open), for hours, menus and reviews.</p>
+          <div class="list-controls">
+            <div class="chips">${[['all', 'Everywhere'], ['mountain', 'On the mountain'], ['base', 'At the base']].map(([k, v]) =>
+              `<button class="chip" data-dine-where="${k}" aria-pressed="${s.where === k}">${v}</button>`).join('')}</div>
+            <div class="chips">${Object.entries(MEALS).map(([k, v]) =>
+              `<button class="chip" data-dine-meal="${k}" aria-pressed="${s.meal === k}">${v}</button>`).join('')}</div>
+          </div>
+          <p class="count">${shown.length} place${shown.length === 1 ? '' : 's'}</p>`;
+      const byArea = AREAS.map(a => [a, shown.filter(p => p.area === a.id)]).filter(([, ps]) => ps.length);
+      body.innerHTML = `${head}
+        ${shown.length ? byArea.map(([a, ps]) => `<h3>${a.name}</h3><ul class="row-list">${ps.map(row).join('')}</ul>`).join('')
+          : `<p class="empty">Nowhere matches. Try another meal or “Everywhere”.</p>`}
+        <p class="source">From ${esc(R.name)}’s <a href="${esc(dineData.source)}" target="_blank" rel="noopener">dining pages</a> and <a href="${esc(dineData.hoursPage)}" target="_blank" rel="noopener">hours of operation</a> (${esc(dineData.season || '')}), checked ${dineChecked}.
+          ${R.status ? '“Open” uses those hours and today’s lift report, so it only shows on days the mountain is running. ' : ''}Hours change with conditions: the My Epic app has the day’s own.</p>`;
+    },
+
+    dine({ name }) {
+      const p = PLACE[name], st = dineState(p), t = dineToday(p);
+      const lifts = (p.lifts || []).filter(n => LIFTS[n]);
+      const tags = [p.service, p.cuisine, p.diet, p.liftTicket ? 'Lift ticket needed' : 'No lift ticket needed',
+        p.passDiscount ? '20% off with an Epic pass' : '', p.seasons].filter(Boolean);
+      body.innerHTML = `<div class="run-head"><h2>${esc(p.name)}</h2>
+          <button class="share" data-share-dine="${esc(name)}">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m0 0L7.5 7.5M12 3l4.5 4.5M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            Share</button></div>
+        <div class="diff"><span class="dine-ic">${dineIcon}</span><span>${esc(placeWhere(p))}</span></div>
+        ${st || t ? `<div class="status-line">${st ? pill(st.kind, st.label) : ''}${t ? `<span>Today ${t.text}${tzNote()}</span>` : ''}</div>` : ''}
+        <p>${esc(p.blurb)}</p>
+        <ul class="tags">${tags.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
+        ${p.meals.length ? `<p class="dine-meals"><strong>Good for:</strong> ${p.meals.map(m => MEALS[m]).join(', ')}</p>` : ''}
+        ${p.hours.length ? `<h3>Hours <span class="sub">${esc(dineData.season || '')}</span></h3>
+          <dl class="dine-hours">${p.hours.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>`
+          : `<p class="empty">The resort doesn’t publish hours for ${esc(shortName(p))}.${p.page ? ' Its page or the My Epic app may have them.' : ''}</p>`}
+        <h3>Getting there</h3>
+        <p>${esc(p.at)}.</p>
+        ${lifts.length ? `<ul class="row-list">${lifts.map(n => { const l = LIFTS[n], ls = liftState(n); return `<li><button class="row" data-lift="${esc(n)}"><span class="icon lift-ic">${liftIcon(l)}</span>
+          <span class="name">${esc(n)}<span class="sub lift-sub">${cap(liftKind(l))}</span></span><span class="meta">${ls ? liftPill(ls) : ''}</span></button></li>`; }).join('')}</ul>` : ''}
+        <div class="dine-links">
+          ${p.menus.slice(1).map(([label, url]) => `<a class="btn btn-outline btn-sm" href="${esc(url)}" target="_blank" rel="noopener">${esc(label)} (PDF) ↗</a>`).join('')}
+          ${p.page ? `<a class="btn btn-outline btn-sm" href="${esc(p.page)}" target="_blank" rel="noopener">More on breckenridge.com ↗</a>` : ''}
+          ${dineSpots[p.name] || dineSpots[p.group] ? `<button class="btn btn-outline btn-sm" data-dine-map="${esc(p.name)}">Show on the map</button>` : ''}
+        </div>
+        <div class="actions">
+          ${p.menus[0] ? `<a class="btn btn-primary" href="${esc(p.menus[0][1])}" target="_blank" rel="noopener">${esc(p.menus[0][0])} ↗</a>` : ''}
+          <a class="btn btn-outline" href="https://www.google.com/maps/search/?api=1&query=${reviewQuery(p)}" target="_blank" rel="noopener" aria-label="Google reviews">★ Google<span class="wide-only">&nbsp;reviews ↗</span></a>
+          <a class="btn btn-outline" href="https://www.yelp.com/search?find_desc=${encodeURIComponent(p.name)}&find_loc=${encodeURIComponent(R.name + ', CO')}" target="_blank" rel="noopener" aria-label="Yelp reviews">★ Yelp<span class="wide-only">&nbsp;reviews ↗</span></a>
+        </div>
+        <p class="source">From ${esc(R.name)}’s <a href="${esc(p.page || dineData.source)}" target="_blank" rel="noopener">own page</a> and <a href="${esc(dineData.hoursPage)}" target="_blank" rel="noopener">hours of operation</a>, checked ${dineChecked}. Menus and prices are the resort’s PDFs. Ratings and reviews open on Google Maps and Yelp: this site doesn’t copy them.
+          ${p.passDiscount ? 'The Epic pass discount is on orders up to $150 a day, not on alcohol. ' : ''}Hours change with conditions: the My Epic app has the day’s own.</p>`;
     },
 
     tips() {
@@ -1977,6 +2139,18 @@ function tripSeasonHtml(s, d) {
     toastTimer = setTimeout(() => { el.hidden = true; }, 2200);
   }
 
+  const dineState_ = { where: 'all', meal: null }; // the Dining list's filters
+  async function shareDine(name) {
+    const url = SITE_URL + R.id + '/#dine/' + slugOf(name);
+    const p = PLACE[name];
+    if (navigator.share && isTouch) {
+      try { await navigator.share({ title: name, text: `${name} at ${R.name}: ${p.at}`, url }); } catch { /* closed the share sheet */ }
+      return;
+    }
+    try { await navigator.clipboard.writeText(url); toast('Link copied: paste it anywhere'); }
+    catch { prompt('Copy this link:', url); }
+  }
+
   // ---------- Panel interactions (one delegated handler) ----------
   body.addEventListener('click', e => {
     const t = e.target.closest('button');
@@ -1984,6 +2158,11 @@ function tripSeasonHtml(s, d) {
     const view = stack[stack.length - 1];
     if (t.dataset.share) return shareRun(t.dataset.share);
     if (t.dataset.shareLift) return shareLift(t.dataset.shareLift);
+    if (t.dataset.shareDine) return shareDine(t.dataset.shareDine);
+    if (t.dataset.dine) return openDine(t.dataset.dine, { from: view.type });
+    if (t.dataset.dineWhere) { dineState_.where = t.dataset.dineWhere; return keepScroll(renderTop); }
+    if (t.dataset.dineMeal) { dineState_.meal = dineState_.meal === t.dataset.dineMeal ? null : t.dataset.dineMeal; return keepScroll(renderTop); }
+    if (t.dataset.dineMap) { if (isMobile()) closePanel(); return flyToDine(t.dataset.dineMap); }
     if (t.dataset.lift) return openLift(t.dataset.lift, { from: view.type });
     if (t.dataset.view) { saveScroll(); return showView({ type: t.dataset.view }, { push: true }); } // one panel pointing at another, with a way back
     if (t.dataset.vailOpen) {
@@ -2094,20 +2273,23 @@ function tripSeasonHtml(s, d) {
     const q = norm(searchInput.value);
     if (!q) return hideResults();
     // Runs and lifts together; names that start with what was typed come first
-    const hits = [...ALL, ...ALL_LIFTS.map(l => ({ lift: l, name: l.name }))].filter(r => norm(r.name).includes(q))
+    const hits = [...ALL, ...ALL_LIFTS.map(l => ({ lift: l, name: l.name })), ...PLACES.map(p => ({ place: p, name: p.name }))].filter(r => norm(r.name).includes(q))
       .sort((a, b) => norm(b.name).startsWith(q) - norm(a.name).startsWith(q)).slice(0, 8);
     active = hits.length ? 0 : -1;
     resultsList.innerHTML = hits.length
-      ? hits.map((r, i) => (r.lift
+      ? hits.map((r, i) => (r.place
+        ? `<li role="option" data-name="${esc(r.name)}" data-kind="dine" aria-selected="${i === 0}"><span class="icon dine-ic">${dineIcon}</span>${esc(r.name)}<span class="meta">${r.place.where === 'base' ? 'Base' : 'Restaurant'} · ${areaName(r.place.area)}</span></li>`
+        : r.lift
         ? `<li role="option" data-name="${esc(r.name)}" data-kind="lift" aria-selected="${i === 0}"><span class="icon lift-ic">${liftIcon(r.lift)}</span>${esc(r.name)}<span class="meta">Lift · ${areaName(r.lift.area)}</span></li>`
         : `<li role="option" data-name="${esc(r.name)}" aria-selected="${i === 0}">${iconFor(r)}${esc(r.name)}<span class="meta">${areaName(r.area)}</span></li>`)).join('')
-      : '<li aria-disabled="true">No matching runs or lifts</li>';
+      : `<li aria-disabled="true">No matching runs, lifts${PLACES.length ? ' or restaurants' : ''}</li>`;
     resultsList.hidden = false;
   }
   function hideResults() { resultsList.hidden = true; active = -1; }
   function choose(name, kind) {
     hideResults(); searchInput.value = ''; searchInput.blur();
     if (kind === 'lift') { showView({ type: 'lift', name }); return flyToLift(name); }
+    if (kind === 'dine') { showView({ type: 'dine', name }); return flyToDine(name); }
     showView({ type: 'run', name });
     flyToRun(name);
   }
@@ -2164,5 +2346,5 @@ function tripSeasonHtml(s, d) {
   }
 
   route();
-  window.APP = { get map() { return map; }, get cur() { return cur; }, MAPS, RUNS, LIFTS, openRun, openLift, showView, switchMap, levelsOn }; // handy for debugging in the console
+  window.APP = { get map() { return map; }, get cur() { return cur; }, MAPS, RUNS, LIFTS, PLACE, openRun, openLift, openDine, showView, switchMap, levelsOn }; // handy for debugging in the console
 })();

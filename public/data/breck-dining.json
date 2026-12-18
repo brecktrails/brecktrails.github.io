@@ -1,0 +1,181 @@
+{
+  "checked": "2026-12-18",
+  "season": "Winter 2026/27",
+  "source": "https://www.breckenridge.com/explore-the-resort/during-your-stay/dining.aspx",
+  "hoursPage": "https://www.breckenridge.com/explore-the-resort/about-the-resort/hours-of-operation.aspx",
+  "note": "Written by hand from the resort's dining pages and its hours of operation page (see 'Where dining details come from' in the README). box: where the restaurant's name plate is on the trail map, as [left, top, right, bottom] in map points (trailmap.jpg pixels / 3).",
+  "places": [
+    {
+      "name": "TenMile Station",
+      "area": "9", "where": "mountain",
+      "at": "Top of the Quicksilver SuperChair, by the bottom of the Falcon SuperChair",
+      "lifts": ["Quicksilver SuperChair"],
+      "blurb": "Breck’s largest on-mountain patio. A family-friendly quick-service lodge with an outdoor BBQ Depot: the chicken pot pie and the brisket sandwich are its signatures.",
+      "service": "Quick service", "cuisine": "BBQ", "diet": "Vegetarian and gluten-free options",
+      "meals": ["breakfast", "lunch", "apres"], "liftTicket": true, "passDiscount": true, "seasons": "Winter only",
+      "open": ["09:00", "15:30"],
+      "hours": [["Building", "9 AM – 3:30 PM"], ["Hot food", "10:30 AM – 2:30 PM"], ["Grab & go", "9 AM – 3 PM"], ["Bar", "10 AM – 3 PM"], ["BBQ Depot", "11 AM – 2 PM"]],
+      "menus": [
+        ["Menu", "https://www.breckenridge.com/-/aemasset/digital-experience-assets-library/destination-resorts/breckenridge/food-and-beverage/tenmile-station/winter-2026-2027/20261118_BR_Tenmile-station-winter_menu_001.pdf"],
+        ["BBQ menu", "https://www.breckenridge.com/-/aemasset/digital-experience-assets-library/destination-resorts/breckenridge/food-and-beverage/tenmile-station/winter-2026-2027/20261118_BR_Tenmile-station-backcountry-BBQ-winter_menu_001.pdf"]
+      ],
+      "page": "https://www.breckenridge.com/explore-the-resort/during-your-stay/dining/tenmile-station.aspx",
+      "box": [149.5, 595, 205, 611.5]
+    },
+    {
+      "name": "The Overlook",
+      "area": "9", "where": "mountain",
+      "at": "Top of the Beaver Run SuperChair on Peak 9",
+      "lifts": ["Beaver Run SuperChair", "Mercury SuperChair", "E-Chair"],
+      "blurb": "Quick-service restaurant and bar with big views and Asian-inspired food. Known for its mountaintop ramen.",
+      "service": "Quick service", "cuisine": "Asian-inspired", "diet": "Vegetarian and gluten-free options",
+      "meals": ["lunch", "apres"], "liftTicket": true, "passDiscount": true, "seasons": "Winter only",
+      "open": ["09:00", "15:00"],
+      "hours": [["Building", "9 AM – 3 PM"], ["Hot food", "10:30 AM – 2:30 PM"], ["Grab & go", "9:30 AM – 2:30 PM"], ["Bar", "10 AM – 2:30 PM"]],
+      "menus": [
+        ["Menu", "https://www.breckenridge.com/-/aemasset/digital-experience-assets-library/destination-resorts/breckenridge/food-and-beverage/the-overlook/winter-2026-2027/20261118_BR_The-overlook-winter_menu_001.pdf"]
+      ],
+      "page": "https://www.breckenridge.com/explore-the-resort/during-your-stay/dining/the-overlook.aspx",
+      "box": [329, 370, 361, 386]
+    },
+    {
+      "name": "Vista Haus",
+      "area": "8", "where": "mountain",
+      "at": "Top of the Colorado SuperChair on Peak 8",
+      "lifts": ["Colorado SuperChair"],
+      "blurb": "The “Haus away from home”: a quick-service lodge with a wide mix of international food and a sunny patio looking out over the Great Divide.",
+      "service": "Quick service", "cuisine": "International", "diet": "Vegetarian and gluten-free options",
+      "meals": ["lunch", "apres"], "liftTicket": true, "passDiscount": true, "seasons": "Winter and summer",
+      "open": ["09:00", "15:30"],
+      "hours": [["Building", "9 AM – 3:30 PM"], ["Hot food", "10:30 AM – 2:30 PM"], ["Grab & go", "9 AM – 3 PM"], ["Bar", "10 AM – 3 PM"]],
+      "menus": [
+        ["Menu", "https://www.breckenridge.com/-/aemasset/digital-experience-assets-library/destination-resorts/breckenridge/food-and-beverage/vista-haus/winter-2026-2027/20261123_BR_vista-haus-winter_menu_001.pdf"]
+      ],
+      "page": "https://www.breckenridge.com/explore-the-resort/during-your-stay/dining/vista-haus.aspx",
+      "box": [597.5, 390, 625.5, 415.5]
+    },
+    {
+      "name": "Pioneer Crossing",
+      "area": "7", "where": "mountain",
+      "at": "Top of the Independence SuperChair on Peak 7",
+      "lifts": ["Independence SuperChair", "Freedom SuperChair"],
+      "blurb": "Southwestern food with a view: rice bowls, Mexican hot chocolate, grab-and-go and a full bar inside. New this season, you can reserve a table for full service, which helps with a group.",
+      "service": "Quick service", "cuisine": "Southwestern", "diet": "Vegetarian and gluten-free options",
+      "meals": ["lunch", "coffee", "apres"], "liftTicket": true, "passDiscount": true, "seasons": "Winter only",
+      "open": ["09:00", "15:30"],
+      "hours": [["Building", "9 AM – 3:30 PM"], ["Hot food", "10:30 AM – 2:30 PM"], ["Grab & go", "9 AM – 3 PM"], ["Coffee & Cocoa Corral", "9 AM – 2:30 PM"]],
+      "menus": [
+        ["Menu", "https://www.breckenridge.com/-/aemasset/digital-experience-assets-library/destination-resorts/breckenridge/food-and-beverage/pioneer-crossing/winter-2026-2027/20261118_BR_Pioneer-crossing-winter_menu_001.pdf"]
+      ],
+      "page": "https://www.breckenridge.com/explore-the-resort/during-your-stay/dining/pioneer-crossing.aspx",
+      "box": [931.5, 310, 986.5, 328]
+    },
+    {
+      "name": "Horizon Hut",
+      "area": "6", "where": "mountain",
+      "at": "By the bottom of the Kensho SuperChair on Peak 6",
+      "lifts": ["Zendo Chair", "Kensho SuperChair"],
+      "blurb": "A small hut on Peak 6, marked on the trail map with food, restrooms and phone charging. The resort lists it for the pass-holder dining discount but publishes no menu or hours for it.",
+      "service": "Snack stop", "meals": [], "liftTicket": true, "passDiscount": true, "seasons": "Winter only",
+      "hours": [], "menus": [],
+      "box": [1214, 478.5, 1245, 495]
+    },
+    {
+      "name": "Ski Hill Grill",
+      "area": "8", "where": "base",
+      "at": "Peak 8 base, in One Ski Hill Place",
+      "lifts": ["BreckConnect Gondola"],
+      "blurb": "Breck’s flagship quick-service restaurant: a food court with hand-made pizza, house-smoked BBQ and cookies baked daily, a coffee bar, and an outdoor BBQ.",
+      "service": "Quick service", "cuisine": "American classics", "diet": "Vegetarian and gluten-free options",
+      "meals": ["breakfast", "lunch", "coffee"], "liftTicket": false, "passDiscount": true, "seasons": "Winter and summer",
+      "open": ["08:00", "17:00"],
+      "hours": [["Building", "8 AM – 5 PM"], ["Hot food", "10:30 AM – 3:30 PM"], ["Grab & go", "10 AM – 5 PM"], ["Coffee bar", "8 AM – 4 PM"]],
+      "menus": [
+        ["Menu", "https://www.breckenridge.com/-/aemasset/digital-experience-assets-library/destination-resorts/breckenridge/food-and-beverage/ski-hill-grill/winter-2026-2027/20261123_BR_ski-hill-grill-winter_menu_001.pdf"],
+        ["BBQ menu", "https://www.breckenridge.com/-/aemasset/digital-experience-assets-library/destination-resorts/breckenridge/food-and-beverage/ski-hill-grill/winter-2026-2027/20261105_BR_Ski-hill-grill_Backcountry-BBQ-winter-menu_001.pdf"]
+      ],
+      "page": "https://www.breckenridge.com/explore-the-resort/during-your-stay/dining/ski-hill-grill.aspx",
+      "box": [713, 683.5, 744, 689.5]
+    },
+    {
+      "name": "TBar",
+      "area": "8", "where": "base",
+      "at": "Peak 8 base, slopeside",
+      "lifts": ["BreckConnect Gondola"],
+      "blurb": "Breck’s legendary après bar, named one of the best in North America: craft beer, cocktails and shareable plates, with DJs every Friday and Saturday. Home of the Ullr Time Mega Shotski.",
+      "service": "Full service", "cuisine": "Texicana", "diet": "Vegetarian and gluten-free options",
+      "meals": ["lunch", "apres"], "liftTicket": false, "passDiscount": false, "seasons": "Winter and summer",
+      "open": ["10:00", "17:00", { "5": ["10:00", "18:00"], "6": ["10:00", "18:00"] }],
+      "hours": [["Building", "Sun–Thu 10 AM – 5 PM, Fri–Sat 10 AM – 6 PM"], ["Hot food", "10 AM – 4 PM"]],
+      "menus": [
+        ["Menu", "https://www.breckenridge.com/-/aemasset/digital-experience-assets-library/destination-resorts/breckenridge/food-and-beverage/t-bar/winter-2026-2027/20261110_BR_t-bar-winter_menu_001.pdf"]
+      ],
+      "page": "https://www.breckenridge.com/explore-the-resort/during-your-stay/dining/the-t-bar-apres-bar.aspx",
+      "box": [713, 689.5, 726, 695]
+    },
+    {
+      "name": "The Living Room",
+      "area": "8", "where": "base",
+      "at": "Peak 8 base, inside One Ski Hill Place",
+      "lifts": ["BreckConnect Gondola"],
+      "blurb": "A casual sit-down restaurant and bar serving breakfast, après and dinner, with Colorado-inspired dishes.",
+      "service": "Full service", "cuisine": "American",
+      "meals": ["breakfast", "apres", "dinner"], "liftTicket": false, "passDiscount": false, "seasons": "Winter and summer",
+      "hours": [],
+      "menus": [
+        ["Menu (summer)", "https://www.breckenridge.com/-/aemasset/digital-experience-assets-library/destination-resorts/breckenridge/food-and-beverage/the-living-room/20260625_BR_living-room-summer-food_menu_001.pdf"],
+        ["Kids and dessert menu", "https://www.breckenridge.com/-/aemasset/digital-experience-assets-library/destination-resorts/breckenridge/food-and-beverage/the-living-room/20260625_BR_living-room-summer-kids-dessert_menu_001.pdf"]
+      ],
+      "page": "https://www.breckenridge.com/explore-the-resort/during-your-stay/dining/living-room.aspx",
+      "box": [713, 695.5, 744, 701]
+    },
+    {
+      "name": "The Maggie Kitchen & Taphouse",
+      "short": "The Maggie",
+      "area": "9", "where": "base",
+      "at": "Peak 9 base, at the bottom of the Quicksilver SuperChair",
+      "lifts": ["Quicksilver SuperChair"],
+      "blurb": "Start and end the day at the Peak 9 base: breakfast, lunch and après with 14 beers on tap, and a waffle shop inside making waffles to order.",
+      "service": "Quick service", "cuisine": "American classics", "diet": "Vegetarian and gluten-free options",
+      "meals": ["breakfast", "lunch", "apres"], "liftTicket": false, "passDiscount": true, "seasons": "Winter only",
+      "open": ["08:00", "17:00", { "6": ["08:00", "18:00"] }],
+      "hours": [["Building", "Sun–Fri 8 AM – 5 PM, Sat 8 AM – 6 PM"], ["Lunch", "10:30 AM – 3 PM"], ["Après", "3 – 5 PM"], ["Grab & go", "9 AM – 4 PM"], ["Bar", "Sun–Fri 10 AM – 5 PM, Sat 10 AM – 6 PM"], ["Waffle Shop", "8 AM – 1:30 PM"]],
+      "menus": [
+        ["Menu", "https://www.breckenridge.com/-/aemasset/digital-experience-assets-library/destination-resorts/breckenridge/food-and-beverage/the-maggie-kitchen-and-taphouse/winter-2026-2027/20261118_BR_The-maggie-kitchen-and-taphouse-winter_menu_001.pdf"]
+      ],
+      "page": "https://www.breckenridge.com/explore-the-resort/during-your-stay/dining/the-maggie.aspx",
+      "box": [363, 891, 437, 897.5]
+    },
+    {
+      "name": "Cabin Juice",
+      "area": "9", "where": "base",
+      "at": "Peak 9 base, in Gravity Haus (605 S. Park Ave)",
+      "lifts": ["Quicksilver SuperChair"],
+      "blurb": "Gravity Haus’s eatery: everyday brunch, après and dinner, from meat-focused plates to vegan dishes, with something for most diets.",
+      "service": "Full service", "cuisine": "American",
+      "meals": ["breakfast", "lunch", "apres", "dinner"], "liftTicket": false, "passDiscount": false,
+      "open": ["08:00", "20:00"],
+      "hours": [["Open", "8 AM – 8 PM daily"]],
+      "menus": [],
+      "page": "https://www.breckenridge.com/explore-the-resort/during-your-stay/dining/cabin-juice.aspx",
+      "group": "Gravity Haus"
+    },
+    {
+      "name": "Unravel Coffee",
+      "area": "9", "where": "base",
+      "at": "Peak 9 base, in Gravity Haus (605 S. Park Ave)",
+      "lifts": ["Quicksilver SuperChair"],
+      "blurb": "Coffee bar with fireside lounging and seats made from old chairlifts.",
+      "service": "Coffee bar", "cuisine": "Coffee",
+      "meals": ["coffee", "breakfast"], "liftTicket": false, "passDiscount": false,
+      "open": ["06:30", "15:00"],
+      "hours": [["Open", "6:30 AM – 3 PM daily"]],
+      "menus": [],
+      "page": "https://www.breckenridge.com/explore-the-resort/during-your-stay/dining/unravel-coffee.aspx",
+      "group": "Gravity Haus"
+    }
+  ],
+  "groups": [
+    { "name": "Gravity Haus", "area": "9", "box": [363, 904, 437, 910.5] }
+  ]
+}

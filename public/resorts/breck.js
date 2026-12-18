@@ -17,6 +17,9 @@ window.RESORT = {
 
   data: 'data/breck.json', // built by tools/extract.html; run stats refreshed by tools/build_breck.mjs
   lifts: 'data/breck-lifts.json', // built by tools/build_lifts.mjs
+  // Restaurants on the mountain and at the bases, and where their name plates are on the map: written by hand from
+  // the resort's dining pages (see "Where dining details come from" in the README)
+  dining: 'data/breck-dining.json',
   // Today's lift status and grooming, read off the resort's own report every 5 minutes through the ski day
   // by .github/workflows/status.yml (tools/fetch_status.mjs). Not in the repo: the workflow publishes it.
   status: 'data/breck-status.json',
@@ -54,7 +57,7 @@ window.RESORT = {
     areasTitle: 'The five peaks',
     areasIntro: 'Breck is five connected peaks, numbered 6 to 10 from right to left on the map. Lifts and runs link them all.',
     areasSource: 'Peak groupings are based on where each run sits on the trail map.',
-    search: 'Find a run or lift…',
+    search: 'Find a run, lift or restaurant…',
   },
 
   tips: [
