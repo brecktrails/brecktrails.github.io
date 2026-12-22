@@ -16,6 +16,9 @@
     vail: { name: 'Vail', bbox: { w: -106.45, e: -106.27, s: 39.56, n: 39.67 }, sections: true },
     copper: { name: 'Copper Mountain', bbox: { w: -106.21, e: -106.125, s: 39.44, n: 39.515 }, sections: false },
     steamboat: { name: 'Steamboat', bbox: { w: -106.815, e: -106.70, s: 40.41, n: 40.50 }, sections: false },
+    // Mt. Rose: Sky Tavern next door has its own Six Gun and Pony Express, so the box stops short of it at
+    // n 39.330. The name is added to live searches, where "Mt. Rose" doesn't find the run Sunset.
+    rose: { name: 'Mount Rose', bbox: { w: -119.905, e: -119.86, s: 39.30, n: 39.330 }, sections: false },
   };
 
   function haversine(a, b) {

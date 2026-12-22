@@ -1,7 +1,7 @@
 // Builds public/data/<resort>-lifts.json: every lift on the trail map, where its line is drawn on the map
 // (so it can be tapped), its details, and the runs you can reach from the top.
 //
-// Run from the project folder:  node tools/build_lifts.mjs breck|zermatt|pila|copper|steamboat|courmayeur [--fetch]
+// Run from the project folder:  node tools/build_lifts.mjs breck|zermatt|pila|copper|steamboat|courmayeur|rose [--fetch]
 // One-time setup, inputs and PDFs are the same as for tools/build_zermatt.mjs (see the README).
 //
 // Where each part comes from:
@@ -10,8 +10,8 @@
 //     name printed along it, which says whose line it is. Zermatt prints no lift names, so its table gives
 //     a point on each lift's line instead. So does Pila's, where most lift lines are drawn as long thin
 //     filled shapes rather than strokes, and each lift has a letter in a hexagon that can be tapped too.
-//     Copper's and Steamboat's lifts are placed by hand: their tables give each lift's line and name plate
-//     as points read off the map (`drawn`), Copper's once for each of its three maps.
+//     Copper's, Steamboat's and Mt. Rose's lifts are placed by hand: their tables give each lift's line and
+//     name plate as points read off the map (`drawn`), Copper's and Mt. Rose's once for each of their maps.
 //   - Type, seats, capacity, ride time, length, elevations: OpenSkiMap's lift records (lifts.geojson),
 //     saved in tools/out/<resort>_lifts.json; --fetch downloads a fresh copy. Breckenridge's seats and
 //     vertical rise come from the "Lift stats" table printed on its map.
