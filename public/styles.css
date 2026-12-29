@@ -730,8 +730,8 @@ h3 .sub { font-size: 12px; font-weight: 400; color: var(--muted); margin-left: 6
 :root[data-theme="dark"] .key-old { color: #f0b62e; }
 /* The swatches look like the marks on the map */
 .sw { flex: none; width: 18px; height: 11px; border-radius: 2px; }
-.sw-open, .sw-groomed { border: 2px solid #0d5bd1; }
-.sw-groomed { background: #5aa9ff66; }
+.sw-open, .sw-groomed { border: 2px solid #0d5bd1; background: #fff; } /* light in dark mode too, like the map */
+.sw-groomed { background: #bdddff; }
 .sw-closed { background: #8b97a466; }
 .sw-lift { height: 5px; border-radius: 3px; background: #12a150; }
 .sw-hold { height: 0; border-top: 4px dashed #e08a00; }
