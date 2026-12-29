@@ -2167,12 +2167,21 @@ function tripSeasonHtml(s, d) {
       <p class="source">Each line is the longest continuous stretch OpenSkiMap has for that run, so it can be shorter than the run’s full length.</p></div>`;
   }
 
-  // ---------- Compared to Vail ----------
-  // Every rated Breck run gets a trademark Vail run of the same difficulty to compare against, picked
-  // automatically (closest in average slope and length, favoring the famous ones). Users can search all
-  // Vail runs to compare against any other.
-  const vailPick = {}; // Breck run name -> Vail run name the user chose
-  let vailSearchFor = null; // Breck run whose Vail search box is open
+  // ---------- Compared to a run elsewhere ----------
+  // Every rated run gets a trademark Vail run of the same difficulty to compare against, picked
+  // automatically (closest in average slope and length, favoring the famous ones). The search box finds any
+  // other: Vail's from the saved copy, and those of every other resort live from OpenSkiMap.
+  // (Names here say "vail" because Vail was once the only choice.)
+  const vailPick = {}; // run name here -> what the user chose: a Vail run's name, or a key in ELSEWHERE
+  const ELSEWHERE = {}; // runs picked at other resorts, by key (see RunStats.searchAnywhere)
+  const comparedRun = key => ELSEWHERE[key] || { ...VAIL[key], name: key, resort: 'Vail' };
+  let vailSearchFor = null; // run whose search box is open
+  // What is in the search box. resort: { id, name } to look only there; kept when another run is opened.
+  const finder = { q: '', resort: null, state: 'idle', runs: [], resorts: [] }; // state: idle | loading | done | failed
+  let finderTimer, finderTurn = 0;
+  // European resorts' runs keep their own colors
+  const euColor = v => (v.european ? EU_FROM_OSM[v.difficulty] || null : null);
+  const signOf = v => (v.european ? EU_DIFFICULTY[euColor(v)] || UNRATED : diffOf(v));
   const vailLevel = name => diffOf(VAIL[name]).level;
   const VAIL_NAMES = Object.keys(VAIL).sort((a, b) => a.localeCompare(b));
   function defaultVail(r) {
@@ -2188,19 +2197,80 @@ function tripSeasonHtml(s, d) {
     const trademark = same.filter(([, v]) => v.signature);
     return (trademark.length ? trademark : same).sort((a, b) => score(a) - score(b))[0]?.[0] || null;
   }
-  // Search results: with no query, trademark runs (this run's level first); otherwise every matching Vail run
-  function vailResults(breckName, q) {
-    const level = RUNS[breckName].naLevel, nq = norm(q);
-    const names = !nq
-      ? VAIL_NAMES.filter(n => VAIL[n].signature).sort((a, b) => (vailLevel(b) === level) - (vailLevel(a) === level) || a.localeCompare(b))
-      : VAIL_NAMES.filter(n => norm(n).includes(nq)).sort((a, b) => norm(b).startsWith(nq) - norm(a).startsWith(nq));
-    if (!names.length) return '<li class="sub vail-none">No Vail runs match</li>';
-    return names.slice(0, 40).map(n => {
-      const v = VAIL[n], d = diffOf(v);
-      return `<li><button class="vail-option" data-vail-choose="${esc(n)}" data-for="${esc(breckName)}">${signIcon(d.icon, d.color)}
-        <span class="name">${esc(n)}</span>${v.signature ? '<span class="tm">Trademark</span>' : ''}
+  // Vail runs for the search box: with nothing typed, trademark runs (this run's level first)
+  function vailMatches(name, q) {
+    const level = RUNS[name].naLevel, nq = norm(q);
+    if (!q.trim()) return VAIL_NAMES.filter(n => VAIL[n].signature).sort((a, b) => (vailLevel(b) === level) - (vailLevel(a) === level) || a.localeCompare(b));
+    if (!nq) return []; // typed in another alphabet
+    return VAIL_NAMES.filter(n => norm(n + ' Vail').includes(nq)).sort((a, b) => norm(b).startsWith(nq) - norm(a).startsWith(nq)).slice(0, 8);
+  }
+  function finderList(name) {
+    const typed = finder.q.trim(), { resort, state } = finder;
+    const group = title => `<li class="vail-group">${title}</li>`, say = text => `<li class="sub vail-none">${text}</li>`;
+    const option = (key, v, where = '') => {
+      const d = signOf(v);
+      return `<li><button class="vail-option" data-vail-choose="${esc(key)}" data-for="${esc(name)}">${signIcon(d.icon, d.color)}
+        <span class="name">${esc(v.name)}${where ? `<small>${esc(where)}</small>` : ''}</span>${v.signature ? '<span class="tm">Trademark</span>' : ''}
         <span class="meta">${v.lengthM ? fmtLen(v.lengthM) : v.isArea ? 'Bowl' : ''}</span></button></li>`;
-    }).join('');
+    };
+    const vail = resort ? [] : vailMatches(name, finder.q);
+    const vailHtml = vail.map(n => option(n, comparedRun(n))).join('');
+    if (typed.length < 2) return vailHtml || say(resort ? `Type a run’s name to find it at ${esc(resort.name)}` : 'No Vail runs match');
+    // Leave out this very run, and Vail runs already listed from the saved copy
+    const here = RUNS[name].run.osmIds || [], listed = new Set(VAIL_NAMES.map(norm));
+    const runs = finder.runs.filter(v => !v.osmIds.some(id => here.includes(id)) && (resort || v.resort !== 'Vail' || !listed.has(norm(v.name))));
+    const resorts = resort ? [] : finder.resorts.slice(0, 4);
+    let html = vail.length ? group('Vail') + vailHtml : '';
+    if (resorts.length) {
+      html += group('Resorts') + resorts.map(x => `<li><button class="vail-option" data-finder-resort="${esc(x.id)}">
+        <span class="name">${esc(x.name)}<small>${esc(x.region)}</small></span><span class="meta">Search its runs</span></button></li>`).join('');
+    }
+    if (runs.length) html += (resort ? '' : group('Other resorts')) + runs.map(v => option(v.key, v, resort ? '' : [v.resort, v.region].filter(Boolean).join(' · '))).join('');
+    if (state === 'loading') html += say('Searching OpenSkiMap…');
+    else if (state === 'failed') html += say('Couldn’t reach OpenSkiMap to search other resorts. Check your signal and type again.');
+    else if (!runs.length && !resorts.length) {
+      html += say(resort ? `No runs with that name at ${esc(resort.name)} on OpenSkiMap` : 'Nothing found at other resorts. Check the spelling, or type just the resort’s name to pick it first.');
+    }
+    return html;
+  }
+  function drawFinder() {
+    const ul = body.querySelector('.vail-results');
+    if (ul && RUNS[vailSearchFor]) ul.innerHTML = finderList(vailSearchFor);
+  }
+  // Runs on every keystroke; asks OpenSkiMap once typing pauses
+  function find(q) {
+    const turn = ++finderTurn, typed = q.trim(), ask = typed.length >= 2;
+    clearTimeout(finderTimer);
+    Object.assign(finder, { q, runs: [], resorts: [], state: ask ? 'loading' : 'idle' });
+    drawFinder();
+    if (!ask) return;
+    finderTimer = setTimeout(async () => {
+      const stalled = new AbortController(), limit = setTimeout(() => stalled.abort(), 10e3);
+      let answer;
+      try { answer = { state: 'done', ...await RunStats.searchAnywhere(typed, finder.resort, stalled.signal) }; }
+      catch { answer = { state: 'failed' }; }
+      clearTimeout(limit);
+      if (turn !== finderTurn) return; // something else has been typed since
+      Object.assign(finder, answer);
+      drawFinder();
+    }, 350);
+  }
+  function chooseCompared(name, key) {
+    const found = finder.runs.find(v => v.key === key);
+    vailPick[name] = key;
+    vailSearchFor = null;
+    find(''); // empty the box for next time
+    if (!found) return;
+    ELSEWHERE[key] = found;
+    // Show what the search gave at once, and redraw when the rest of the run's pieces arrive
+    RunStats.completeRun(found).then(full => {
+      if (!full) return;
+      ELSEWHERE[key] = full;
+      const view = stack[stack.length - 1];
+      if (view?.type !== 'run' || view.name !== name || vailPick[name] !== key) return;
+      if (document.activeElement?.matches?.('[data-vail-search]')) return;
+      keepScroll(() => VIEWS.run(view));
+    }).catch(() => { /* no signal: keep what the search gave */ });
   }
 
   function vailSection(name) {
@@ -2208,8 +2278,8 @@ function tripSeasonHtml(s, d) {
     if (!r.run || !r.level || !Object.keys(VAIL).length) return '';
     const vName = vailPick[name] || defaultVail(r);
     if (!vName) return '';
-    refresh('vail', vName);
-    const b = r.run, v = VAIL[vName], vd = diffOf(v);
+    if (!ELSEWHERE[vName]) refresh('vail', vName);
+    const b = r.run, v = comparedRun(vName), vd = signOf(v), mixed = EU !== !!v.european;
     const cell = (x, f) => (x ? f(x) : '—');
     const rows = [
       ['Difficulty', r.diff.label, vd.label],
@@ -2219,31 +2289,33 @@ function tripSeasonHtml(s, d) {
       ['Steepest pitch', cell(b.maxGradePct, deg), cell(v.maxGradePct, deg)],
       ['Top elevation', cell(b.topM, fmtFt), cell(v.topM, fmtFt)],
     ];
-    const notes = vailCommentary(r, vName, v);
+    const notes = vailCommentary(r, v);
     return `<section class="vail">
-      <h3>Compared to Vail</h3>
+      <h3>Compared to ${esc(v.resort)}</h3>
       <div class="vail-pick"><span>Compare with</span>
         <button class="vail-current" data-vail-open="${esc(name)}" aria-expanded="${vailSearchFor === name}">
-          ${signIcon(vd.icon, vd.color)}<span class="name">${esc(vName)}</span><span class="change">Change</span></button></div>
+          ${signIcon(vd.icon, vd.color)}<span class="name">${esc(v.name)}</span><span class="change">Change</span></button></div>
       ${vailSearchFor === name ? `<div class="vail-search">
-        <input type="search" data-vail-search="${esc(name)}" placeholder="Search all ${VAIL_NAMES.length} Vail runs…" autocomplete="off" aria-label="Search Vail runs">
-        <p class="sub">Trademark runs shown first. Type to search every Vail run.</p>
-        <ul class="vail-results">${vailResults(name, '')}</ul></div>` : ''}
+        ${finder.resort ? `<p class="vail-at">At <strong>${esc(finder.resort.name)}</strong> <button class="link" data-finder-anywhere>Any resort</button></p>` : ''}
+        <input type="search" data-vail-search="${esc(name)}" value="${esc(finder.q)}" placeholder="${finder.resort ? 'Run name…' : 'Any run or resort…'}" autocomplete="off" aria-label="${finder.resort ? 'Search runs at ' + esc(finder.resort.name) : 'Search runs at any resort'}">
+        ${finder.resort ? '' : '<p class="sub">Search every resort on OpenSkiMap. For a common name, add the resort: “exhibition sun valley”.</p>'}
+        <ul class="vail-results">${finderList(name)}</ul></div>` : ''}
       <p class="vail-headline">${notes.headline}</p>
-      ${EU ? '<p class="sub">Ratings differ: a European blue is about a US green, a red is about a US blue, and black is black.</p>' : ''}
+      ${mixed ? '<p class="sub">Ratings differ: a European blue is about a US green, a red is about a US blue, and black is black.</p>' : ''}
       <table class="cmp-table vail-table">
         <thead><tr><th></th>
           <th scope="col"><span class="swatch" style="background:${CMP_COLORS[0]}"></span>${esc(name)}</th>
-          <th scope="col"><span class="swatch" style="background:${CMP_COLORS[1]}"></span>${esc(vName)} <span class="sub">(Vail)</span></th></tr></thead>
+          <th scope="col"><span class="swatch" style="background:${CMP_COLORS[1]}"></span>${esc(v.name)} <span class="sub">(${esc(v.resort)})</span></th></tr></thead>
         <tbody>${rows.map(([k, x, y]) => `<tr><th scope="row">${k}</th><td>${x}</td><td>${y}</td></tr>`).join('')}</tbody></table>
       <ul class="vail-notes">${notes.points.map(p => `<li>${p}</li>`).join('')}</ul>
       ${compareProfiles([{ run: b }, { run: v }])}
+      ${v.pieces > v.mainPieces ? `<p class="source">OpenSkiMap draws more than one line for ${esc(v.name)}; these stats are for the main one.</p>` : ''}
     </section>`;
   }
 
   // Plain-English comparison, written from the stats (no hand-written text per run pair)
-  function vailCommentary(r, vName, v) {
-    const b = r.run, V = esc(vName), points = [];
+  function vailCommentary(r, v) {
+    const b = r.run, V = esc(v.name), points = [];
     const slope = p => Math.atan(p / 100) * 180 / Math.PI;
     const dSlope = b.avgGradePct != null && v.avgGradePct != null ? slope(b.avgGradePct) - slope(v.avgGradePct) : null;
     const lenRatio = b.lengthM && v.lengthM ? b.lengthM / v.lengthM : null;
@@ -2260,6 +2332,8 @@ function tripSeasonHtml(s, d) {
       : `Skis a lot like ${V}${lenRatio ? ': similar length and pitch' : ''}.`;
     if (v.note) headline += ` <span class="sub">(${V} is ${esc(v.note)}.)</span>`;
     if (b.isArea) headline = `It’s an open bowl, not a trail, so there’s no set line to compare with ${V}: you choose how steep to ski it.` +
+      (v.note ? ` <span class="sub">(${V} is ${esc(v.note)}.)</span>` : '');
+    else if (v.isArea) headline = `${V} is an open bowl, not a trail, so only its height can be compared.` +
       (v.note ? ` <span class="sub">(${V} is ${esc(v.note)}.)</span>` : '');
 
     if (lenRatio && b.verticalM && v.verticalM) {
@@ -2280,7 +2354,7 @@ function tripSeasonHtml(s, d) {
         ? `Its steepest pitch (${Math.round(slope(b.maxGradePct))}°) is about as steep as the steepest part of ${V}.`
         : `Its steepest pitch is ${Math.round(slope(b.maxGradePct))}° vs ${Math.round(slope(v.maxGradePct))}° on ${V}, so the hardest part is ${dMax > 0 ? 'tougher' : 'easier'}.`);
     }
-    // The big Breck vs Vail difference: altitude
+    // Altitude: often the biggest difference between resorts
     if (b.topM && v.topM) {
       const dTop = b.topM - v.topM; // meters; only worth a mention beyond about 400 ft
       const round = x => fmtFt(metric() ? Math.round(x / 50) * 50 : Math.round(x * FT / 100) * 100 / FT);
@@ -2291,7 +2365,10 @@ function tripSeasonHtml(s, d) {
     if (bt.includes('Moguls') && !vt.includes('Moguls')) points.push(`OpenSkiMap lists it as a mogul run, unlike ${V}.`);
     if (bt.includes('Gladed / trees') && !vt.includes('Gladed / trees')) points.push('It’s gladed: expect to ski through trees.');
     if (bt.includes('Groomed') && vt.includes('Moguls')) points.push(`It’s groomed, so smoother than ${V}’s bumps.`);
-    if (diffOf(v).level !== r.naLevel) points.push(`Heads up: ${V} is rated ${diffOf(v).label}${EU ? ' at Vail' : ''}, this run is ${r.diff.label}${EU ? ' (' + LEVELS[r.level].sign.toLowerCase() + ')' : ''}.`);
+    // Compared in European colors when both resorts use them, otherwise by the nearest North American rating
+    const mixed = EU !== !!v.european, vd = signOf(v);
+    const differs = EU && v.european ? euColor(v) !== r.level : diffOf(v).level !== r.naLevel;
+    if (vd.level && differs) points.push(`Heads up: ${V} is rated ${vd.label}${v.european ? ` (${euColor(v)})` : ''}${mixed ? ` at ${esc(v.resort)}` : ''}, this run is ${r.diff.label}${EU ? ' (' + LEVELS[r.level].sign.toLowerCase() + ')' : ''}.`);
     return { headline, points };
   }
 
@@ -2355,12 +2432,18 @@ function tripSeasonHtml(s, d) {
     if (t.dataset.view) { saveScroll(); return showView({ type: t.dataset.view }, { push: true }); } // one panel pointing at another, with a way back
     if (t.dataset.vailOpen) {
       vailSearchFor = vailSearchFor === t.dataset.vailOpen ? null : t.dataset.vailOpen;
+      find('');
       keepScroll(() => VIEWS.run({ name: t.dataset.vailOpen }));
       return body.querySelector('[data-vail-search]')?.focus({ preventScroll: true });
     }
+    if (t.dataset.finderResort || t.hasAttribute('data-finder-anywhere')) {
+      finder.resort = finder.resorts.find(x => x.id === t.dataset.finderResort) || null;
+      find('');
+      keepScroll(() => VIEWS.run({ name: vailSearchFor }));
+      return body.querySelector('[data-vail-search]')?.focus({ preventScroll: true });
+    }
     if (t.dataset.vailChoose) {
-      vailPick[t.dataset.for] = t.dataset.vailChoose;
-      vailSearchFor = null;
+      chooseCompared(t.dataset.for, t.dataset.vailChoose);
       return keepScroll(() => VIEWS.run({ name: t.dataset.for }));
     }
     if (t.dataset.compare) { toggleCompare(t.dataset.compare); t.outerHTML = compareButton(t.dataset.compare); return; }
@@ -2410,8 +2493,7 @@ function tripSeasonHtml(s, d) {
     if (k) { listState[k] = e.target.value; keepScroll(() => VIEWS.list()); }
   });
   body.addEventListener('input', e => {
-    const breckRun = e.target.dataset.vailSearch;
-    if (breckRun) body.querySelector('.vail-results').innerHTML = vailResults(breckRun, e.target.value);
+    if (e.target.dataset.vailSearch) find(e.target.value);
   });
   const keepScroll = fn => { const y = panel.scrollTop; fn(); panel.scrollTop = y; };
 

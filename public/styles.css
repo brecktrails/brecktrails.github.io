@@ -338,7 +338,7 @@ select {
 .cmp-table tbody th { color: var(--muted); font-weight: 500; font-size: 13px; white-space: nowrap; }
 .cmp-table td.best { font-weight: 750; }
 
-/* Compared to Vail */
+/* Compared to a run elsewhere */
 .vail { margin: 4px 0 18px; padding: 14px; border-radius: 14px; border: 1px solid var(--border); }
 .vail h3 { margin-top: 0; }
 .vail-pick { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; font-size: 14px; }
@@ -363,11 +363,16 @@ select {
 }
 .vail-results li:first-child .vail-option { border-top: 0; }
 .vail-option:hover { background: var(--bg); }
-.vail-option svg { width: 15px; height: 15px; }
-.vail-option .name { font-weight: 600; }
+.vail-option svg { width: 15px; height: 15px; flex: none; }
+.vail-option .name { font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
 .vail-option .tm { font-size: 11px; font-weight: 650; padding: 1px 6px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); }
 .vail-option .meta { margin-left: auto; font-size: 12px; color: var(--muted); white-space: nowrap; }
 .vail-none { padding: 10px 12px; }
+.vail-option .name small { display: block; font-weight: 400; font-size: 12px; color: var(--muted); }
+.vail-group { padding: 8px 12px 6px; border-top: 1px solid var(--border); background: var(--bg); font-size: 12px; font-weight: 650; color: var(--muted); }
+.vail-group:first-child { border-top: 0; }
+.vail-at { margin: 0 0 8px; font-size: 14px; }
+.vail-at .link { border: 0; background: none; padding: 4px 6px; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; }
 .vail-headline { margin: 0 0 10px; font-size: 16px; font-weight: 650; line-height: 1.4; }
 .vail-headline .sub { display: block; font-weight: 400; font-size: 13px; margin-top: 2px; }
 .vail-table { margin-bottom: 10px; }

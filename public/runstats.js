@@ -191,6 +191,48 @@
     return features.length === ids.length ? { osmName: features[0].properties.name, ...summarize(features, gap) } : null;
   }
 
+  // ---------- Runs at any resort (the app's comparison search) ----------
+  // The search returns at most 10 things of any kind, and every word has to match the thing's own name or its
+  // resort's. A run is often in several pieces, so pieces are put together by resort and name.
+  // Names are compared as written, not with norm(), which would empty out names in other alphabets.
+  const sameName = s => s.normalize('NFC').trim().toLowerCase();
+  const regionOf = p => { const l = p.places?.[0]?.localized?.en; return l ? [l.region, l.country].filter(Boolean).join(', ') : ''; };
+  const isPiece = f => f.properties.name && isDownhill(f) && (f.properties.status || 'operating') === 'operating' && f.properties.skiAreas?.length;
+  const isAt = (f, resortId) => f.properties.skiAreas.some(a => a.properties.id === resortId);
+  async function searchAll(query, signal) {
+    const r = await fetch(API + '/search?query=' + encodeURIComponent(query), { signal });
+    if (!r.ok) throw new Error('search ' + r.status);
+    return r.json();
+  }
+  // Stats for the pieces of one run, plus where it is. null if OpenSkiMap has no elevations for it.
+  function runElsewhere(key, features) {
+    const run = summarize(features), p = features[0].properties, resort = p.skiAreas[0].properties;
+    if (!Number.isFinite(run.topM)) return null;
+    return { ...run, key, name: p.name, resort: resort.name || 'another resort', resortId: resort.id, region: regionOf(p),
+      european: p.difficultyConvention === 'europe', features };
+  }
+  // resort: { id, name } to look only there, or null for everywhere
+  async function searchAnywhere(query, resort, signal) {
+    const found = await searchAll(resort ? query + ' ' + resort.name : query, signal);
+    const groups = new Map();
+    for (const f of found) {
+      if (!isPiece(f) || (resort && !isAt(f, resort.id))) continue;
+      const key = 'osm:' + f.properties.skiAreas[0].properties.id + '|' + sameName(f.properties.name);
+      groups.set(key, [...(groups.get(key) || []), f]);
+    }
+    return {
+      runs: [...groups].map(([key, fs]) => runElsewhere(key, fs)).filter(Boolean),
+      resorts: found.filter(f => f.properties.type === 'skiArea' && f.properties.name && (f.properties.activities || []).includes('downhill'))
+        .map(f => ({ id: f.properties.id, name: f.properties.name, region: regionOf(f.properties) })),
+    };
+  }
+  // A search can leave out some of a run's pieces, so the run someone picks is looked up once more by itself
+  async function completeRun(run) {
+    const found = await searchAll(run.name + ' ' + run.resort);
+    const all = [...run.features, ...found.filter(f => isPiece(f) && isAt(f, run.resortId) && sameName(f.properties.name) === sameName(run.name))];
+    return runElsewhere(run.key, all.filter((f, i) => all.findIndex(g => g.properties.id === f.properties.id) === i));
+  }
+
   // ---------- Saved copy (the build tools) ----------
   async function buildRuns(names, area) {
     const runs = {}, unmatched = [];
@@ -202,5 +244,5 @@
     return { runs, unmatched };
   }
 
-  G.RunStats = { AREAS, norm, haversine, searchRuns, findRun, summarize, fetchRun, fetchIds, buildRuns };
+  G.RunStats = { AREAS, norm, haversine, searchRuns, findRun, summarize, fetchRun, fetchIds, buildRuns, searchAnywhere, completeRun };
 })(globalThis);
