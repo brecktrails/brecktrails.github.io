@@ -194,6 +194,40 @@ document.body.innerHTML = `
     <div class="map-wrap">
       <div id="map" aria-label="${R.name} trail map"></div>
       ${R.maps ? `<div id="map-switch" class="map-switch" role="group" aria-label="Trail maps">${R.maps.map(m => `<button data-map="${m.id}" aria-pressed="false">${m.short || m.name}</button>`).join('')}</div>` : ''}
+      ${R.status ? `<div id="open-view" class="open-view">
+        <div class="view-switch" role="group" aria-label="Map view">
+          <button data-view="full" aria-pressed="true">Full map</button>
+          <button data-view="open" aria-pressed="false" aria-describedby="view-why" disabled><i></i>Open now</button>
+        </div>
+        <p id="view-why" class="view-why" role="status"></p>
+        <div id="open-key" class="open-key" hidden>
+          <button class="key-row" aria-expanded="false" aria-controls="key-more" title="Map key">
+            <span><i class="sw sw-open"></i>Open</span>
+            <span><i class="sw sw-groomed"></i>Groomed</span>
+            <span><i class="sw sw-closed"></i>Closed</span>
+            <span><i class="sw sw-lift"></i>Lift</span>
+            <span class="key-wait"><i class="sw-wait">7m</i>Wait</span>
+            <span id="key-old" class="key-old" hidden></span>
+            <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+          <div id="key-more" class="key-more" hidden>
+            <p id="key-count" class="key-count"></p>
+            <ul>
+              <li><i class="sw sw-open"></i>Open run</li>
+              <li><i class="sw sw-groomed"></i>Open and groomed today</li>
+              <li><i class="sw sw-closed"></i>Faded: closed</li>
+              <li class="key-note">An outline’s color is the run’s difficulty, as printed on the map.</li>
+              <li><i class="sw sw-lift"></i>Lift running</li>
+              <li id="key-hold"><i class="sw sw-hold"></i>Lift on hold</li>
+              <li id="key-later"><i class="sw sw-later"></i>Lift opens later</li>
+              <li><i class="sw sw-shut"></i>Lift closed</li>
+              <li><i class="sw-wait">7m</i>Minutes in line</li>
+              <li class="key-note">Green under 10 minutes, amber from 10, red from 20.</li>
+            </ul>
+            <p id="key-time" class="key-time"></p>
+          </div>
+        </div>
+      </div>` : ''}
       <div id="hovercard" class="hovercard" hidden></div>
     </div>
 
@@ -875,7 +909,7 @@ function tripSeasonHtml(s, d) {
     return { kind: 'open', label: 'Open until ' + clockOf(t.to) };
   }
 
-  // Open lifts and groomed runs on the map, when switched on in the "Open today" panel (remembered in this browser)
+  // "Open now" on the map (see that section), switched on over the map or in the "Open today" panel; remembered in this browser
   const STATUS_MAP_KEY = 'status-map:' + R.id;
   let statusOn = false;
   try { statusOn = localStorage.getItem(STATUS_MAP_KEY) === '1'; } catch { /* private browsing */ }
@@ -901,9 +935,10 @@ function tripSeasonHtml(s, d) {
     const busy = document.activeElement?.closest?.('#panel') && document.activeElement.matches('input, select, textarea');
     if (view && !busy && ['status', 'lift', 'run', 'lifts', 'list', 'dining', 'dine'].includes(view.type)) keepScroll(renderTop);
   }
-  // Puts every run and lift back to how it looks when not selected (status, difficulty highlight, or nothing)
+  // Puts every run and lift back to how it looks when not selected ("Open now", difficulty highlight, or nothing)
   function restyleStatus() {
     if (!map) return;
+    drawOpenView();
     for (const r of ALL) if (r.name !== selected) setStyle(r.name, baseStyle(r.name));
     for (const l of ALL_LIFTS) if (l.name !== selectedLift) styleLift(l.name, liftBase(l.name), IDLE);
   }
@@ -972,28 +1007,182 @@ function tripSeasonHtml(s, d) {
     expert: { stroke: true, color: '#111', weight: 2.5, opacity: 1, dashArray: '4 3', fill: true, fillColor: '#ffffff', fillOpacity: 0.55 },
   };
   const levelsOn = new Set();
-  // With today's status on the map: closed runs grayed out, groomed ones in purple (over any difficulty highlight),
-  // lift lines green when running, amber dashes on hold, blue dashes opening later, dark dots closed (the map draws every lift in red)
-  const RUN_STATUS = {
-    closed: { stroke: false, fill: true, fillColor: '#5b6b7c', fillOpacity: 0.5 },
-    groomed: { stroke: true, color: '#5b2fb8', weight: 2, opacity: 1, fill: true, fillColor: '#b69bff', fillOpacity: 0.5 },
-  };
+  // Lift lines in "Open now": green when running, amber dashes on hold, thin green dashes opening later, thin gray closed
+  // (the map draws every lift in red)
   const LIFT_STATUS = {
-    open: { stroke: true, color: '#1f9d55', opacity: 0.85, weight: 5, fill: false },
-    hold: { stroke: true, color: '#e0a100', opacity: 0.95, weight: 5, dashArray: '9 6', fill: false },
-    scheduled: { stroke: true, color: '#0b63ce', opacity: 0.8, weight: 4, dashArray: '9 6', fill: false },
-    closed: { stroke: true, color: '#1d2733', opacity: 0.85, weight: 4, dashArray: '1 8', lineCap: 'round', fill: false },
+    open: { stroke: true, color: '#12a150', opacity: 1, weight: 5, fill: false },
+    hold: { stroke: true, color: '#e08a00', opacity: 1, weight: 5, dashArray: '9 7', lineCap: 'butt', fill: false },
+    scheduled: { stroke: true, color: '#12a150', opacity: 0.9, weight: 3, dashArray: '3 7', fill: false },
+    closed: { stroke: true, color: '#7d8a98', opacity: 0.9, weight: 2.5, fill: false },
   };
+  // In "Open now" a run's own shape stays blank until it is hovered or selected: its mark is drawn underneath
   function baseStyle(name) {
-    const st = statusOn && runState(name);
-    if (st && !st.open) return RUN_STATUS.closed;
-    if (st?.groomed) return RUN_STATUS.groomed;
-    return levelsOn.has(RUNS[name].level) ? LEVEL_STYLE[RUNS[name].level] : IDLE;
+    return !openView() && levelsOn.has(RUNS[name].level) ? LEVEL_STYLE[RUNS[name].level] : IDLE;
   }
   function liftBase(name) {
-    const st = statusOn && liftState(name);
+    const st = openView() && liftState(name);
     return st ? LIFT_STATUS[st.kind] : LIFT_IDLE;
   }
+
+  // ---------- Open now ----------
+  // Today's report drawn on the map. Everything is washed out except around the names of open runs, which get an
+  // outline in their difficulty color, filled in if groomed. Lifts are colored by state, with the minutes in line.
+  // With difficulty buttons on, only those runs are picked out. It takes a report from today; without one the map
+  // looks as it always does.
+  const openView = () => statusOn && !!statusToday();
+  const OPEN_MARK = { // [outline, fill if groomed]
+    green: ['#138a45', '#3ddc84'], blue: ['#0d5bd1', '#5aa9ff'], black: ['#111', '#8b93a0'], expert: ['#111', '#8b93a0'],
+    red: ['#b3121b', '#ff8a80'], yellow: ['#8a6100', '#ffe066'],
+  };
+  let openDraw = null; // { gray, haze: canvases under the tap targets; marks, badges: what is drawn now }
+  function initOpenView() {
+    if (!R.status) return;
+    // Two washes over the trail map's picture: one takes the color out, one pales it (styles.css blends them)
+    map.createPane('open-gray').style.zIndex = 420;
+    map.createPane('open-haze').style.zIndex = 421;
+    openDraw = {
+      gray: L.canvas({ pane: 'open-gray', padding: 0.3 }), haze: L.canvas({ pane: 'open-haze', padding: 0.3 }),
+      marks: L.layerGroup().addTo(map), badges: L.layerGroup().addTo(map),
+    };
+    map.on('zoomend', drawBadges); // they keep their size on screen, so where they fit changes
+  }
+  // The smallest convex shape around some points: one tidy outline for a name, curved and two-line ones included
+  function hull(points) {
+    const pts = [...points].sort((a, b) => a[1] - b[1] || a[0] - b[0]);
+    const turn = (o, a, b) => (a[1] - o[1]) * (b[0] - o[0]) - (a[0] - o[0]) * (b[1] - o[1]);
+    const half = list => {
+      const h = [];
+      for (const p of list) {
+        while (h.length > 1 && turn(h[h.length - 2], h[h.length - 1], p) <= 0) h.pop();
+        h.push(p);
+      }
+      return h.slice(0, -1);
+    };
+    return [...half(pts), ...half([...pts].reverse())];
+  }
+  // The names to pick out: open today, and of a difficulty that is switched on (all of them when none is).
+  // A run's outline follows the color printed beside that name, where the resort's settings say it differs.
+  function openLabels() {
+    return labels.flatMap(l => {
+      const st = runState(l.name), level = R.printedAt?.(l) || RUNS[l.name].level;
+      if (!st?.open || (levelsOn.size && !levelsOn.has(level))) return [];
+      return [{ map: mapOf(l), level, groomed: st.groomed, ring: hull(labelShapes(l).flat()) }];
+    });
+  }
+  function drawOpenView() {
+    if (!openDraw) return; // a resort without a status report
+    const { gray, haze, marks } = openDraw;
+    marks.clearLayers();
+    renderOpenView();
+    drawBadges();
+    if (!openView()) return;
+    const add = layer => marks.addLayer(layer);
+    const open = openLabels();
+    for (const m of MAPS) { // each wash is the whole picture, with a hole for each open name
+      const edge = [ll(0, 0, m.ox), ll(m.W, 0, m.ox), ll(m.W, m.H, m.ox), ll(0, m.H, m.ox)];
+      const rings = [edge, ...open.filter(o => o.map === m).map(o => o.ring)];
+      for (const [renderer, fillColor, fillOpacity] of [[gray, '#808080', 0.68], [haze, '#eef3f8', 0.36]]) {
+        add(L.polygon(rings, { renderer, stroke: false, fillColor, fillOpacity, smoothFactor: 0, interactive: false }));
+      }
+    }
+    for (const o of open) {
+      const [color, fillColor] = OPEN_MARK[o.level] || OPEN_MARK.black;
+      add(L.polygon(o.ring, { renderer: haze, color, weight: 2, opacity: 1, fillColor, fillOpacity: o.groomed ? 0.3 : 0, smoothFactor: 0, interactive: false }));
+    }
+    // A white edge under the lifts that are running or on hold
+    for (const lift of ALL_LIFTS) {
+      if (!['open', 'hold'].includes(liftState(lift.name)?.kind)) continue;
+      for (const line of liftSpots[lift.name].lines) add(L.polyline(line.getLatLngs(), { renderer: haze, color: '#fff', weight: 9, opacity: 0.95, interactive: false }));
+    }
+  }
+  // Whether two convex shapes overlap: they don't if, seen along some side of either, there is a gap between them
+  function overlaps(a, b) {
+    return [a, b].every(shape => shape.every((p, i) => {
+      const q = shape[(i + 1) % shape.length];
+      const seen = s => s.map(v => v.x * (q.y - p.y) + v.y * (p.x - q.x));
+      const A = seen(a), B = seen(b);
+      return Math.max(...A) >= Math.min(...B) && Math.max(...B) >= Math.min(...A);
+    }));
+  }
+  // Minutes in line partway up each running lift, and "Hold" on one that is stopped. Zoomed right out, only waits
+  // of 10 minutes or more and holds. A badge slides along its lift rather than cover an open name or another badge.
+  function drawBadges() {
+    openDraw.badges.clearLayers();
+    if (!openView()) return;
+    const zoom = map.getZoom(), far = zoom < (isMobile() ? -0.5 : -0.1);
+    const flat = point => map.project(point, zoom); // to screen pixels at this zoom
+    const taken = openLabels().map(o => o.ring.map(flat));
+    for (const lift of ALL_LIFTS) {
+      const st = liftState(lift.name), wait = waitOf(st), hold = st?.kind === 'hold';
+      if (!hold && (wait == null || (far && wait < 10))) continue;
+      const kind = hold ? 'hold' : wait >= 20 ? 'long' : wait >= 10 ? 'mid' : 'ok';
+      const w = hold ? 46 : 27 + 7 * String(wait).length, h = 22; // the badge's size on screen, near enough
+      for (const m of MAPS) {
+        // The longest line this map draws for the lift, followed from its lower end
+        const lines = liftSpots[lift.name].lines.filter(p => p.mapId === m.id).map(p => p.getLatLngs().map(flat));
+        if (!lines.length) continue;
+        const length = pts => pts.slice(1).reduce((sum, p, i) => sum + p.distanceTo(pts[i]), 0);
+        const pts = lines.sort((a, b) => length(b) - length(a))[0];
+        if (pts[0].y < pts[pts.length - 1].y) pts.reverse();
+        const along = share => {
+          let left = share * length(pts);
+          for (let i = 1; i < pts.length; i++) {
+            const step = pts[i].distanceTo(pts[i - 1]);
+            if (left <= step && step) return pts[i - 1].add(pts[i].subtract(pts[i - 1]).multiplyBy(left / step));
+            left -= step;
+          }
+          return pts[pts.length - 1];
+        };
+        const box = p => [[-w, -h], [w, -h], [w, h], [-w, h]].map(([dx, dy]) => p.add([dx / 2, dy / 2]));
+        const spots = [0.42, 0.52, 0.32, 0.62, 0.22, 0.72, 0.82, 0.12].map(along);
+        const spot = spots.find(p => !taken.some(shape => overlaps(box(p), shape))) || spots[0];
+        taken.push(box(spot));
+        const icon = L.divIcon({ className: 'wait-pin wait-' + kind, iconSize: [0, 0], html: `<b>${hold ? 'Hold' : wait + '<small>m</small>'}</b>` });
+        openDraw.badges.addLayer(L.marker(map.unproject(spot, zoom), { icon, interactive: false, keyboard: false }));
+      }
+    }
+  }
+  // The switch and key over the map. Changed in place, so a refresh never closes the key or moves the focus.
+  function renderOpenView() {
+    if (!$('open-view')) return;
+    const s = statusToday(), on = openView();
+    const [full, open] = $('open-view').querySelectorAll('.view-switch button');
+    full.setAttribute('aria-pressed', !on);
+    open.setAttribute('aria-pressed', on);
+    open.disabled = !s;
+    $('view-why').hidden = !!s;
+    $('view-why').textContent = s ? '' : status ? 'No lift report for today yet' : statusFailed ? 'Couldn’t load the lift report' : 'Loading the lift report…';
+    $('open-key').hidden = !on;
+    if (!on) return;
+    const lifts = ALL_LIFTS.map(l => liftState(l.name)).filter(Boolean);
+    const runs = ALL.map(r => runState(r.name)).filter(Boolean);
+    $('key-count').innerHTML = `<strong>${lifts.filter(l => l.kind === 'open').length}</strong> of ${lifts.length} lifts · <strong>${runs.filter(r => r.open).length}</strong> of ${runs.length} runs`;
+    $('key-hold').hidden = !lifts.some(l => l.kind === 'hold');
+    $('key-later').hidden = !lifts.some(l => l.kind === 'scheduled');
+    $('key-time').textContent = statusNote();
+    // A report over half an hour old, while the lifts' own hours say they are running
+    const mins = Math.round((Date.now() - Date.parse(s.updated)) / 60e3);
+    const now = new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: TZ });
+    const from = lifts.map(l => l.opens).filter(Boolean).sort()[0], to = lifts.map(l => l.closes).filter(Boolean).sort().pop();
+    const running = from && to ? now >= from && now < to : lifts.some(l => l.kind === 'open');
+    $('key-old').hidden = !(mins > 30 && running);
+    $('key-old').textContent = mins < 120 ? `${mins} min old` : `${Math.round(mins / 60)} h old`;
+    $('open-key').classList.toggle('is-old', !$('key-old').hidden);
+  }
+  function setStatusOn(on) {
+    statusOn = on;
+    try { localStorage.setItem(STATUS_MAP_KEY, on ? '1' : '0'); } catch { /* private browsing */ }
+    restyleStatus();
+    if (stack[stack.length - 1]?.type === 'status') keepScroll(renderTop); // its button says which is showing
+  }
+  $('open-view')?.addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.dataset.view) return setStatusOn(b.dataset.view === 'open');
+    const open = b.getAttribute('aria-expanded') !== 'true';
+    b.setAttribute('aria-expanded', open);
+    $('key-more').hidden = !open;
+  });
 
   // A rotated box around a line of text. (x, y) is the left end of the baseline.
   // `lead` extends the box to the left to cover the difficulty symbol printed before the name.
@@ -1093,6 +1282,8 @@ function tripSeasonHtml(s, d) {
       poly.addTo(map);
     }
     map.on('click', closePanel);
+    initOpenView();
+    restyleStatus(); // today's report may have arrived before the map was first shown
     // The map can move out from under the cursor without a mouseout
     map.on('movestart zoomstart', hideHover);
   }
@@ -1504,9 +1695,6 @@ function tripSeasonHtml(s, d) {
         </div>
         ${waitLine}
         <button class="btn btn-outline btn-sm st-map" data-status-map aria-pressed="${statusOn}">${statusOn ? '✓ Showing on the map' : 'Show on the map'}</button>
-        ${statusOn ? `<ul class="st-key">
-          <li><i class="k-open"></i>Lift open</li><li><i class="k-hold"></i>On hold</li><li><i class="k-closed"></i>Lift closed</li>
-          <li><i class="k-groomed"></i>Groomed run</li><li><i class="k-shut"></i>Closed run</li></ul>` : ''}
         <h3>Lifts</h3>
         ${AREAS.map(a => {
           const mine = lifts.filter(x => x.l.area === a.id);
@@ -2188,12 +2376,7 @@ function tripSeasonHtml(s, d) {
       listState[t.dataset.toggleList] = !listState[t.dataset.toggleList];
       return keepScroll(() => VIEWS.list());
     }
-    if (t.hasAttribute('data-status-map')) {
-      statusOn = !statusOn;
-      try { localStorage.setItem(STATUS_MAP_KEY, statusOn ? '1' : '0'); } catch { /* private browsing */ }
-      restyleStatus();
-      return keepScroll(renderTop);
-    }
+    if (t.hasAttribute('data-status-map')) return setStatusOn(!statusOn);
     if (t.dataset.toggleLevel) {
       const k = t.dataset.toggleLevel;
       listState.levels.has(k) ? listState.levels.delete(k) : listState.levels.add(k);
@@ -2262,7 +2445,7 @@ function tripSeasonHtml(s, d) {
       const k = b.dataset.level;
       levelsOn.has(k) ? levelsOn.delete(k) : levelsOn.add(k);
       b.setAttribute('aria-pressed', levelsOn.has(k));
-      for (const r of ALL) if (r.level === k && r.name !== selected) setStyle(r.name, baseStyle(r.name));
+      restyleStatus(); // in "Open now" these are filters, which changes more than their own runs
     });
   });
 

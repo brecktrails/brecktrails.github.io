@@ -52,6 +52,15 @@ window.RESORT = {
     if (l.x < 1075) return 7;
     return 6;
   },
+  // The difficulty color printed beside a name on the trail map, where it isn't the color of the run's rating
+  // (OpenSkiMap's, one for each name). Only the map's "Open now" view uses it, for outlines and the difficulty
+  // filter. Found by checking the symbol beside every name in trailmap.jpg. Cashier and Crescendo are each
+  // printed twice, blue higher up and green lower down, so y picks out the lower one.
+  printedAt(l) {
+    if (l.name === 'Duke’s Run') return 'blue'; // rated black
+    if ((l.name === 'Cashier' && l.y > 560) || (l.name === 'Crescendo' && l.y > 515)) return 'green'; // rated blue
+    return null;
+  },
   text: {
     areas: 'Peaks', area: 'Peak', anyArea: 'Any peak', allAreas: 'All peaks',
     areasTitle: 'The five peaks',

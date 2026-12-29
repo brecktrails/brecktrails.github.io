@@ -684,14 +684,79 @@ h3 .sub { font-size: 12px; font-weight: 400; color: var(--muted); margin-left: 6
 .st-sum span { font-size: 12px; color: var(--muted); }
 .st-map { margin: 4px 0 8px; }
 .st-map[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }
-.st-key { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 4px 0 8px; padding: 0; list-style: none; font-size: 12px; color: var(--muted); }
-.st-key li { display: flex; align-items: center; gap: 6px; }
-.st-key i { display: inline-block; width: 18px; height: 0; border-top: 4px solid; border-radius: 2px; }
-.st-key .k-open { border-color: #1f9d55; }
-.st-key .k-hold { border-color: #e0a100; border-top-style: dashed; }
-.st-key .k-closed { border-color: #1d2733; border-top-style: dotted; }
-.st-key .k-groomed, .st-key .k-shut { height: 10px; border: 1.5px solid #5b2fb8; background: #b69bffaa; }
-.st-key .k-shut { border: 0; background: #5b6b7c88; }
 .status-line .st-wait { font-weight: 650; }
 .st-waits { margin: 0 0 12px; font-size: 14px; }
 .st-waits.sub { font-size: 13px; }
+
+/* ---------- "Open now": the switch and its key over the map, and what it draws there ---------- */
+.open-view {
+  position: absolute; z-index: 899; top: 10px; left: 56px; /* beside the zoom buttons */
+  display: flex; flex-direction: column; align-items: flex-start; gap: 6px; max-width: calc(100% - 66px);
+  pointer-events: none; /* only the controls take taps: the map is still there between them */
+}
+.view-switch, .view-why, .open-key { pointer-events: auto; background: var(--surface); box-shadow: var(--shadow); }
+.view-switch { display: flex; padding: 3px; border-radius: 999px; }
+.view-switch button {
+  display: flex; align-items: center; gap: 7px; height: 34px; padding: 0 14px; border: 0; border-radius: 999px;
+  background: none; font-size: 14px; font-weight: 600; white-space: nowrap; cursor: pointer;
+}
+.view-switch button[aria-pressed="true"] { background: var(--navy); color: #fff; }
+.view-switch button:disabled { color: var(--muted); opacity: .65; cursor: default; }
+.view-switch i { width: 8px; height: 8px; border-radius: 50%; background: #12a150; box-shadow: 0 0 0 2px #12a15044; }
+.view-switch button:disabled i { background: var(--muted); box-shadow: none; }
+.panel-open .open-view ~ .hovercard { top: 96px; } /* below the key, which it would cover with a panel open */
+.view-why { margin: 0; padding: 4px 10px; border-radius: 8px; font-size: 12px; color: var(--muted); }
+.open-key { border-radius: 12px; font-size: 13px; }
+.key-row {
+  display: flex; align-items: center; gap: 11px; height: 32px; padding: 0 10px; border: 0; border-radius: 12px;
+  background: none; font-size: 13px; white-space: nowrap; cursor: pointer;
+}
+.key-row span, .key-more li { display: flex; align-items: center; gap: 5px; }
+.key-row svg { color: var(--muted); }
+.key-row[aria-expanded="true"] svg { transform: rotate(180deg); }
+/* As wide as the row above it, and no wider */
+.key-more {
+  width: 0; min-width: 100%; max-height: calc(100vh - var(--topbar-h) - 120px); overflow-y: auto;
+  padding: 8px 12px 10px; border-top: 1px solid var(--border);
+}
+.key-more p { margin: 0; }
+.key-more ul { display: flex; flex-direction: column; gap: 5px; margin: 8px 0; padding: 0; list-style: none; }
+.key-more li { gap: 8px; }
+.key-more li > i { width: 26px; text-align: center; }
+.key-more .key-note { padding-left: 34px; color: var(--muted); font-size: 12px; line-height: 1.35; }
+.key-time { color: var(--muted); font-size: 12px; }
+.key-old { color: #8a5a00; font-weight: 700; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .key-old { color: #f0b62e; } }
+:root[data-theme="dark"] .key-old { color: #f0b62e; }
+/* The swatches look like the marks on the map */
+.sw { flex: none; width: 18px; height: 11px; border-radius: 2px; }
+.sw-open, .sw-groomed { border: 2px solid #0d5bd1; }
+.sw-groomed { background: #5aa9ff66; }
+.sw-closed { background: #8b97a466; }
+.sw-lift { height: 5px; border-radius: 3px; background: #12a150; }
+.sw-hold { height: 0; border-top: 4px dashed #e08a00; }
+.sw-later { height: 0; border-top: 3px dashed #12a150; }
+.sw-shut { height: 0; border-top: 2px solid #7d8a98; }
+.sw-wait { flex: none; padding: 0 5px; border-radius: 999px; background: #0e7f3f; color: #fff; font-size: 10px; font-style: normal; font-weight: 700; line-height: 15px; }
+.leaflet-open-gray-pane { mix-blend-mode: saturation; }
+.leaflet-open-gray-pane, .leaflet-open-haze-pane { pointer-events: none; }
+.wait-pin b {
+  position: absolute; transform: translate(-50%, -50%); padding: 2px 7px; border: 2px solid #fff; border-radius: 999px;
+  background: #0e7f3f; color: #fff; font-size: 12px; line-height: 1.2; white-space: nowrap; box-shadow: 0 1px 4px #0005;
+}
+.wait-pin small { margin-left: 1px; font-size: 10px; }
+.wait-mid b { background: #f5b301; color: #2b1d00; }
+.wait-long b { background: #c62828; }
+.wait-hold b { background: #e08a00; color: #2b1d00; }
+@media (max-width: 767px) {
+  .open-view { left: 10px; max-width: calc(100% - 20px); } /* no zoom buttons on a phone */
+  .key-row { gap: 9px; }
+}
+/* The key's row stays on one line on a phone: "Wait" goes first, then everything tightens to fit the report's age */
+@media (max-width: 400px) {
+  .key-wait { display: none !important; }
+  .is-old .key-row { gap: 6px; padding: 0 8px; font-size: 12px; }
+  .is-old .key-row span { gap: 3px; }
+  .is-old .key-row .sw { width: 12px; }
+}
+@media (max-width: 500px) { .is-old .key-wait { display: none !important; } }
