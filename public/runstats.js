@@ -204,9 +204,11 @@
     if (!r.ok) throw new Error('search ' + r.status);
     return r.json();
   }
+  // Linked resorts share runs: a run counts as being at the resort searched, if there is one, or else its first
+  const resortOf = (f, resortId) => (f.properties.skiAreas.find(a => a.properties.id === resortId) || f.properties.skiAreas[0]).properties;
   // Stats for the pieces of one run, plus where it is. null if OpenSkiMap has no elevations for it.
-  function runElsewhere(key, features) {
-    const run = summarize(features), p = features[0].properties, resort = p.skiAreas[0].properties;
+  function runElsewhere(key, features, resortId) {
+    const run = summarize(features), p = features[0].properties, resort = resortOf(features[0], resortId);
     if (!Number.isFinite(run.topM)) return null;
     return { ...run, key, name: p.name, resort: resort.name || 'another resort', resortId: resort.id, region: regionOf(p),
       european: p.difficultyConvention === 'europe', features };
@@ -217,11 +219,11 @@
     const groups = new Map();
     for (const f of found) {
       if (!isPiece(f) || (resort && !isAt(f, resort.id))) continue;
-      const key = 'osm:' + f.properties.skiAreas[0].properties.id + '|' + sameName(f.properties.name);
+      const key = 'osm:' + resortOf(f, resort?.id).id + '|' + sameName(f.properties.name);
       groups.set(key, [...(groups.get(key) || []), f]);
     }
     return {
-      runs: [...groups].map(([key, fs]) => runElsewhere(key, fs)).filter(Boolean),
+      runs: [...groups].map(([key, fs]) => runElsewhere(key, fs, resort?.id)).filter(Boolean),
       resorts: found.filter(f => f.properties.type === 'skiArea' && f.properties.name && (f.properties.activities || []).includes('downhill'))
         .map(f => ({ id: f.properties.id, name: f.properties.name, region: regionOf(f.properties) })),
     };
@@ -230,7 +232,7 @@
   async function completeRun(run) {
     const found = await searchAll(run.name + ' ' + run.resort);
     const all = [...run.features, ...found.filter(f => isPiece(f) && isAt(f, run.resortId) && sameName(f.properties.name) === sameName(run.name))];
-    return runElsewhere(run.key, all.filter((f, i) => all.findIndex(g => g.properties.id === f.properties.id) === i));
+    return runElsewhere(run.key, all.filter((f, i) => all.findIndex(g => g.properties.id === f.properties.id) === i), run.resortId);
   }
 
   // ---------- Saved copy (the build tools) ----------

@@ -2337,7 +2337,7 @@ function tripSeasonHtml(s, d) {
       (v.note ? ` <span class="sub">(${V} is ${esc(v.note)}.)</span>` : '');
 
     if (lenRatio && b.verticalM && v.verticalM) {
-      const len = lenRatio < 1.15 && lenRatio > 0.87 ? `about the same length as ${V}` : `${pct(lenRatio)}% ${lenRatio > 1 ? 'longer' : 'shorter'} than ${V}`;
+      const len = lenRatio < 1.15 && lenRatio > 0.87 ? `about the same length as ${V}` : lenRatio >= 3 ? `about ${Math.round(lenRatio)} times as long as ${V}` : `${pct(lenRatio)}% ${lenRatio > 1 ? 'longer' : 'shorter'} than ${V}`;
       const dv = b.verticalM - v.verticalM; // meters; "about the same" is within 100 ft
       const vert = Math.abs(dv) < 30 ? 'about the same vertical' : `${fmtFt(Math.abs(dv))} ${dv > 0 ? 'more' : 'less'} vertical`;
       points.push(`At ${fmtLen(b.lengthM)}, it’s ${len}, with ${vert}.`);
