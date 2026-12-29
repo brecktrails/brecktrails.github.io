@@ -807,7 +807,7 @@ function tripSeasonHtml(s, d) {
   const dineIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3v7.5M4.5 3v5a2.5 2.5 0 0 0 5 0V3M7 10.5V21M17.5 21V3c-2.2 1.2-3.5 4-3.5 7.5 0 1.7.9 2.5 2 2.5h1.5" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   const reviewQuery = p => encodeURIComponent(`${p.name} ${R.name} CO`);
 
-  // Read off the resort's own report every 5 minutes through the ski day by .github/workflows/status.yml
+  // Read off the resort's own report about every 5 minutes through the ski day by .github/workflows/status.yml
   // (tools/fetch_status.mjs) and published with the site. Only today's report counts: yesterday's open lifts
   // say nothing about today, so before the first report of the morning nothing shows.
   const TZ = R.weather.timezone;
@@ -829,7 +829,7 @@ function tripSeasonHtml(s, d) {
   const tzNote = () => (clockAt(new Date()) !== new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) ? ` ${R.name} time` : '');
   function statusNote() {
     const s = statusToday();
-    if (!s) return statusFailed && !status ? 'Couldn’t load today’s lift status.' : status ? `No report from ${R.name} yet today.` : 'Loading today’s lift status…';
+    if (!s) return statusFailed && !status ? 'Couldn’t load today’s lift status.' : status ? `Today’s report from ${R.name} isn’t here yet.` : 'Loading today’s lift status…';
     const mins = Math.round((Date.now() - Date.parse(s.updated)) / 60e3);
     const ago = mins < 45 ? '' : mins < 90 ? `, ${mins} min ago` : `, ${Math.round(mins / 60)} hours ago`;
     return `As of ${clockAt(new Date(s.updated))}${tzNote()}${ago}`;
@@ -1479,7 +1479,7 @@ function tripSeasonHtml(s, d) {
       const s = statusToday();
       const head = `<h2>Open today</h2>`;
       if (!s) {
-        body.innerHTML = `${head}<p class="empty">${statusNote()}${status ? ' The resort usually posts it before the lifts open; it shows here a few minutes later.' : ''}
+        body.innerHTML = `${head}<p class="empty">${statusNote()}${status ? ' This site checks for it about every 5 minutes from 5am to 5pm Breckenridge time.' : ''}
           Meanwhile, <a href="${esc(R.statusPage)}" target="_blank" rel="noopener">check ${esc(R.name)}’s own report</a>.</p>`;
         return;
       }
